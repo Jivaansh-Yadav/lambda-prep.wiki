@@ -45,7 +45,15 @@ Then a sixth, independent pair of steps re-signs the Doxxmarks PDFs — see [Dox
 - Normalises display names — the redundant, ugly or duplicated parts of filenames are stripped — and keeps the Drive `id` so links resolve.
 - Preserves the crawl's ordering, so a diff means content really changed.
 - Emits `resources-{cisce,community}-<class>.json` only for classes with crawl output present; a missing class does not wipe the others.
+- **Refuses to overwrite a populated dataset with an empty one.** An empty build means the Drive source folder was emptied, moved, or is no longer visible to the service account — not that the whole library was deleted on purpose. The last good file is kept and the run prints `REFUSED …` instead of committing a wipe. A drop of more than half still writes, but prints `WARNING` so the commit is reviewed rather than trusted.
+- Writes subjects in canonical order (the subject list in `SUBJECTS_BY_BOARD`), not set order, so regenerating an unchanged class produces a byte-identical file.
 - Rewrites the community attribution block, including the note that files are hosted by their original contributors and that Lambda Prep renames and organises the index only.
+
+### Why a file shows up under "Miscellaneous"
+
+Official CISCE folders have no subject in the path (`Previous Year Question Papers (PYQP) → 2023 → <file>`), so the subject is read from the **filename**. `classify_subject()` matches the name against `SUBJECT_TOKENS`; a file whose name contains no subject token — `Letter Writing - SQP - 2019.pdf`, or a typo like `Commerical Applications - …` — matches nothing and is parked in the dataset's `misc` list, which the UI labels **Miscellaneous**.
+
+Fix it in Drive, then re-run the pipeline: rename the file to lead with the subject (`English Language - Letter Writing - SQP - 2019.pdf`). Editing the generated JSON by hand only holds until the next run, and the next run will move the file back. Keep naming rules in mind when a new bucket still looks wrong after a rename: a token like `English` alone is ambiguous (Language vs Literature), so spell the subject out.
 
 ### 3. Split — sharding is a data decision
 
