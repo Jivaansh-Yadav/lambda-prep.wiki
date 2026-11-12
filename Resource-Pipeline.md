@@ -43,9 +43,9 @@ Then a sixth, independent pair of steps re-signs the Doxxmarks PDFs — see [Dox
 
 - Classifies each file into a group (APF, CFQ, PYQP, SQP, Syllabus, notes, papers…) from its parent folder path.
 - Normalises display names — the redundant, ugly or duplicated parts of filenames are stripped — and keeps the Drive `id` so links resolve.
-- Preserves the crawl's ordering, so a diff means content really changed.
 - Emits `resources-{cisce,community}-<class>.json` only for classes with crawl output present; a missing class does not wipe the others.
 - **Refuses to overwrite a populated dataset with an empty one.** An empty build means the Drive source folder was emptied, moved, or is no longer visible to the service account — not that the whole library was deleted on purpose. The last good file is kept and the run prints `REFUSED …` instead of committing a wipe. A drop of more than half still writes, but prints `WARNING` so the commit is reviewed rather than trusted.
+- **Sorts files by name inside each group** — natural, case-insensitive, so `Paper 2` comes before `Paper 10` and `2019` before `2023` — and orders folder cards by type-folder reading order (PYQs → Specimen QPs → CFQs → Analysis of Pupil Performance → Syllabus), then year. Drive hands back a folder's children in its own order and drops new uploads wherever it likes, so without this an unchanged re-crawl reshuffles lists: diff noise in the commit, and file order that moves under the student each week. Group *sections* keep their existing sequence (the UI renders sections in data order); only the files inside a section are sorted.
 - Writes subjects in canonical order (the subject list in `SUBJECTS_BY_BOARD`), not set order, so regenerating an unchanged class produces a byte-identical file.
 - Rewrites the community attribution block, including the note that files are hosted by their original contributors and that Lambda Prep renames and organises the index only.
 
@@ -60,7 +60,7 @@ Fix it in Drive, then re-run the pipeline: rename the file to lead with the subj
 A catalogue that loads as one JSON blob is fine at 500 entries and painful at 5,000: the payload blocks first render and one typo invalidates every cached copy. `split-resources-dataset.py` converts any dataset whose file size reaches **200 KB** into:
 
 ```
-src/data/resources-cisce-isc-12/
+src/data/resources-community-icse-10/
 ├── manifest.json        # subject → shard file, counts, Featured order
 ├── physics.json
 ├── chemistry.json
@@ -68,6 +68,8 @@ src/data/resources-cisce-isc-12/
 ```
 
 `manifest.json` keeps the subject → shard map, so at runtime the route fetches only the shard the student opened. Because the split is upstream of the UI, nothing at render time guesses where a subject lives: `resources-data.ts` checks for the manifest and follows it.
+
+Size alone is **not** the trigger: `SPLIT_ALLOWLIST` names the datasets that may be sharded, because `resources-data.ts` has to register per-subject dynamic imports for each one (that is where the manifest's subject → shard map is actually consumed). Sharding a dataset with no registered loader deletes the monolithic `.json` the app still imports and leaves its subject pages empty, so a dataset crossing 200 KB without being on the allowlist is reported and left monolithic. To shard a new one, add it to both places.
 
 The 200 KB threshold is a **proxy for "too big for one blocking import"**, not a hard limit — raise it only after measuring the actual first-load payload on a throttled phone.
 
@@ -77,7 +79,9 @@ Subject cards must read **Featured first, then A–Z** — the same order on the
 
 ### 5. Count
 
-`count-resources.py` walks every dataset and writes `resource-counts.json`: per class, per source, totals. The landing page, the class cards and the admin stats all read those numbers instead of counting client-side — otherwise a sharded dataset would report a different total depending on which shard had loaded.
+`count-resources.py` walks every dataset and writes `resource-counts.json`: per class, per source, totals. It counts the files inside `editorFolders` too, not just loose `items` — a CISCE subject or an Editor's Choice collection renders as a folder tree and can have zero `items` while holding hundreds of files.
+
+That distinction matters because the class page does **not** read `resource-counts.json`: it sums the per-subject `count` values in each `manifest.json`, which is why a shard's count is computed the same way. Counting only `items` while building the manifest made sharded subjects report fewer files than the identical data loaded monolithically (ICSE X Community: 5,861 vs 6,031).
 
 ## Running it
 

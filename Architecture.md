@@ -73,7 +73,7 @@ Datasets are static JSON under `src/data/`, imported through `src/lib/resources-
 
 - `manifest.json` per class — subjects, their shard file (if any), Featured ordering and counts.
 - `resources-{cisce,community}-<class>.json` — the whole catalogue for a class, **or** a directory of per-subject shards once it crosses the size threshold (see [Resource-Pipeline](Resource-Pipeline)).
-- `resource-counts.json` — the single source for every number the UI prints, so the landing page and the class page cannot disagree.
+- `resource-counts.json` — per class, per source, per subject totals written by `scripts/count-resources.py`; a build/reporting artifact. The class page's own total is summed from the manifest counts, so the two agree only if both count files inside `editorFolders` (see [Resource-Pipeline](Resource-Pipeline)).
 - `doxxmarks_resources.json` — the Doxxmarks curriculum (see [Doxxmarks-and-Signed-Links](Doxxmarks-and-Signed-Links)).
 
 Because the datasets ship as ES modules they are code-split with the route that needs them: opening ISC 12 never downloads ICSE 9's catalogue. Inside a catalogue, virtualisation (`@tanstack/react-virtual`) keeps a 400-file group cheap to scroll, and Fuse.js indexes only the active catalogue.
