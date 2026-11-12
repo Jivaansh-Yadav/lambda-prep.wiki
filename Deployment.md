@@ -55,7 +55,7 @@ Notes that have bitten before:
 | --- | --- | --- | --- |
 | `DATABASE_URL` | Pages env (secret) | for counters/admin | Neon Postgres |
 | `ADMIN_PASSCODE` | Pages env (secret) | for `/admin` | The gate's passcode — unset means every admin server function rejects every attempt |
-| `DATABASE_URL` | GitHub Actions secret | for the weekly run | Lets `fetch-credentials.mjs` read the Drive key from Neon instead of keeping a second copy |
+| `DATABASE_URL` | GitHub Actions secret | for the weekly run | The only credential the workflow holds: both the Drive key and the InstaRevision upload credential are read from Neon with it |
 | `SERVICE_ACCOUNT` | GitHub Actions secret | optional | Raw key JSON, only a fallback when the runner has no database access |
 | `NODE_VERSION` | Pages env | no | overrides `.nvmrc` when you need a different Node for one build |
 

@@ -91,7 +91,7 @@ Adding a fourth embed origin means editing **both** `CONTENT_SECURITY_POLICY` in
 
 `discover-insta-revision-sources.mjs` is the manual step that rebuilds `insta-revision-sources.json` when the Doxxmarks folder tree changes (new class, renamed subject, new chapter PDFs). It walks the Drive tree, resolves each chapter's PDF folder path, and writes the committed source list. Run it by hand, review the diff, commit — it is deliberately *not* in the weekly workflow, because a rename in Drive would otherwise silently rewrite the curriculum mapping.
 
-Only the *discovery* step needs a login. `generate-insta-revision-links.mjs` and `apply-insta-revision-links.mjs` run on the upload-service `Basic` credential that is baked into the signing script, which is why the weekly Action can re-sign every PDF without a human in the loop.
+Only the *discovery* step needs a login. `generate-insta-revision-links.mjs` runs on the upload service's `Basic` credential, which is why the weekly Action can re-sign every PDF without a human in the loop. That credential is read from Neon's `insta_revision_integration` row (`scripts/drive-crawl/neon-config.mjs`), not from source — it grants signed links into a private bucket, so it is a secret in the same sense the Drive key is. `apply-insta-revision-links.mjs` only rewrites JSON and needs no credential at all.
 
 ### Getting `EXTRAMARKS_TOKEN`
 

@@ -100,13 +100,14 @@ The old Vercel deployment used a takedown redirect in both `public/_redirects` a
 | Secret | Where | Rotation effect |
 | --- | --- | --- |
 | `drive_integration.service_account_json` (Neon) | DB row | Next run picks it up automatically — no secret to update |
-| `DATABASE_URL` | GitHub Actions secret | None until next run |
+| `insta_revision_integration` (Neon) | DB row | Next run picks it up — but only Extramarks can change the password upstream |
+| `DATABASE_URL` | GitHub Actions secret | None until next run — both the Drive key and the signed-link credential are read with it |
 | `DATABASE_URL` | Pages env | Requires a redeploy |
 | GitHub PAT (Actions) | `github_integration` row, via `/admin` | Immediate |
 | Cloudflare RUM token | `cloudflare_integration` row | Immediate, cache may serve stale numbers until it expires |
 
 ## Known follow-ups
 
-- `scripts/drive-crawl/generate-insta-revision-links.mjs` carries an upstream `Basic` auth header inline. It predates this repository and is required to reach the signing service, but it is a credential in source. Move it to a workflow secret (`INSTA_REVISION_BASIC_AUTH`) and read it from `process.env`, then rotate it with the upstream service owner.
+- The InstaRevision upload credential **was** an inline `Basic` header in `generate-insta-revision-links.mjs`. It now lives in Neon's `insta_revision_integration` row. The exposure is permanent regardless: the value sat in the single squashed commit, so old objects remain fetchable by SHA, and it is not ours to rotate — only the upstream service owner can change that password. Treat it as public and assume anything the `/getSignedUrl` endpoint can mint links for (`folderPath` is a request parameter, not fixed to our chapters) is readable by whoever copied it in time.
 - `public/_redirects` and `src/lib/redirects.ts` duplicate the two destinations by nature (one is static). Keep them in sync; they are two lines each.
 - Dataset JSON files are large enough that GitHub diffs are unreadable. Trust the `--stat` summary in the run log, not the file diff.

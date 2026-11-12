@@ -37,12 +37,15 @@ Design rules that matter:
 | `drive_integration` | `service_account_json`, `folder_id`, `oauth_client_id`, `oauth_client_secret`, `oauth_refresh_token` | Crawling Drive, listing a class folder, contributing uploads |
 | `github_integration` | `pat`, `owner`, `repo`, `workflow_file`, `ref` | Dispatching and tracking the dataset workflow |
 | `cloudflare_integration` | `account_id`, `rum_api_token` | Cloudflare GraphQL analytics + Web Analytics (RUM) |
+| `insta_revision_integration` | `username`, `password` | The upload service's credential, used by the weekly job to mint 7-day signed URLs for the revision-note PDFs |
 
-All three are **seeded by hand** in the Neon SQL editor (the admin panel only prints instructions, it has no write path) and read through a `LIMIT 1` `id = true` row — one integration of each kind per deployment, which keeps the queries trivial and the UI honest.
+All four are **seeded by hand** in the Neon SQL editor (the admin panel only prints instructions, it has no write path) and read through a `LIMIT 1` `id = true` row — one integration of each kind per deployment, which keeps the queries trivial and the UI honest.
 
 `cloudflare_integration` used to carry a `rum_site_tag` column. It no longer does any work: the beacon site tag is public (it ships in every page's HTML) so it lives in code as `RUM_SITE_TAG` in `src/lib/lambda-prep.ts`, which keeps the injected beacon and the GraphQL filters in sync automatically. The column can stay or be dropped.
 
 > After the rename, `github_integration` must point at `Jivaansh-Yadav/lambda-prep`. See [Admin-and-Analytics](Admin-and-Analytics).
+
+`insta_revision_integration` has no admin UI — it is seeded by hand, like the others, and is read only by `scripts/drive-crawl/neon-config.mjs`. It exists because its credential used to be a literal in a public repository (see [Doxxmarks-and-Signed-Links](Doxxmarks-and-Signed-Links)). Only the pipeline reads it; nothing in `src/` touches it, so a missing row breaks the weekly job and nothing else.
 
 ### Caches
 
