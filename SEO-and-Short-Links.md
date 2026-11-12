@@ -14,7 +14,7 @@ Everything SEO-shaped derives from those two values:
 | Surface | Source |
 | --- | --- |
 | `<link rel="canonical">`, `og:url` | `pageHead()` / `__root.tsx`, both from `SITE_URL` |
-| `<title>` | `pageHead()` → `` `${title} | Lambda Prep` `` |
+| `<title>` | `pageHead()` → `` `Lambda Prep | ${title}` `` (brand first) |
 | `og:image`, `twitter:image` | `OG_IMAGE` |
 | `/sitemap.xml` `<loc>` entries | `SITE_URL` + route path |
 | `robots.txt` `Sitemap:` line | static, must be kept in sync by hand |
@@ -28,16 +28,16 @@ A literal origin anywhere else is a bug: it survives a domain change and produce
 
 `pageHead(title, description, path)` returns the `meta` and `links` arrays TanStack Start wants:
 
-- `title` gets the brand suffix.
+- `title` gets the brand as a **prefix**: `Lambda Prep | <page title>`.
 - `canonical` is `SITE_URL + path`.
 - `og:*` / `twitter:*` are set, including the image, so a shared link renders a card.
 - Descriptive text is per-route and human-written; there is no generated keyword soup.
 
 Special cases:
 
-- **404** sets its own title (`Page not found | Lambda Prep`). A 404 that inherits the landing page's tags is an SEO liability.
+- **404** sets its own title (`Lambda Prep | Page not found`). A 404 that inherits the landing page's tags is an SEO liability.
 - **`/admin`** is `noindex, nofollow` and is not in the sitemap.
-- **Landing page** uses the title `Your school resource hub`, which renders as `Your school resource hub | Lambda Prep` — it does not repeat the brand in the title string.
+- **Landing page** passes only `Your school resource hub`, which renders as `Lambda Prep | Your school resource hub` — the page string never repeats the brand, because `pageHead()` already puts it first.
 
 ## Sitemap
 
