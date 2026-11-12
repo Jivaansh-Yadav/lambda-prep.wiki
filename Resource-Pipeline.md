@@ -107,6 +107,7 @@ In CI the orchestrator is **not** used. `.github/workflows/update-resources.yml`
 - **Concurrency:** group `update-resource-datasets`, `cancel-in-progress: false` — two crawls racing the same generated files would conflict and the second push would be rejected after a full run.
 - **Timeout:** `30` minutes. A hung Drive crawl used to be able to burn GitHub's 6-hour default.
 - **Step naming:** every step begins with a `[Category]` tag (`[Setup]`, `[Crawl]`, `[Datasets]`, `[InstaRevision]`, `[Commit]`). The admin tracker groups by that tag — **keep the tag when adding or renaming a step**, or it lands in “Other”.
+- **Credentials:** the `[Setup]` step writes `secrets.SERVICE_ACCOUNT` to `scripts/drive-crawl/service-account.json` and validates it is JSON with a `client_email` and `private_key` before crawling, because googleapis falls back to anonymous Application Default Credentials when that file is empty and reports it as a Drive permission error. `generate-drive-json.js` repeats the same check for local runs.
 - **Commit step:** deletes the service-account file first, writes a `git diff --stat -- src/data` summary into the job summary, then commits only if something changed:
 
 ```bash
@@ -121,6 +122,7 @@ else git commit -m "chore: regenerate resource datasets [skip ci]" && git push; 
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
+| `Method doesn't allow unregistered callers` / `Permission denied on the service`, retried 6×, crawl exits 1 | No usable credentials: `SERVICE_ACCOUNT` secret is unset/empty, so googleapis fell back to anonymous Application Default Credentials. The message is about *identity*, not Drive sharing | Re-add the key JSON as the `SERVICE_ACCOUNT` secret; the `[Setup]` step now fails in seconds with `secrets.SERVICE_ACCOUNT is empty` instead of getting this far |
 | Crawl step 403 on every folder | Service account lost access to the Drive root | Share the root with the service-account email again |
 | `Missing scripts/drive-crawl/service-account.json` | Secret not set, or renamed | Re-add `SERVICE_ACCOUNT` in repo secrets |
 | Transform succeeds, one class missing | No crawl output for that class (folder renamed or skipped) | Check the “Unrecognized top-level folder” line in the crawl log |
