@@ -1,0 +1,72 @@
+# Database
+
+Neon Postgres, reached over `@neondatabase/serverless` (HTTP driver — no TCP pool, works from an edge worker). `src/lib/db.ts` exports a `sql` client that is `null` when `DATABASE_URL` is unset, and every caller handles `null` by reporting "not configured" rather than throwing.
+
+```ts
+const databaseUrl = process.env["DATABASE_URL"];
+export const sql = databaseUrl ? neon(databaseUrl) : null;
+```
+
+That single `null` check is the whole degraded mode: **the catalogue renders, the counters are inert.** That is the intended behaviour on a fresh clone without a database, and it is what makes preview environments cheap.
+
+## Tables
+
+### Content counters
+
+| Table | Written by | Semantics |
+| --- | --- | --- |
+| `resource_ratings` | `ratings-server.ts` | One row per `(file_id, voter_id)`; a student can change their own rating |
+| `resource_views` | `views-server.ts` | Increment per file open |
+| `resource_shares` | `shares-server.ts` | Increment per share action / copied link |
+| `resource_feedback` | `feedback-server.ts` | “Was this useful?” style notes attached to a file |
+| `resource_contributions` | `contribute-server.ts` | Student-submitted resources, with `status`, `admin_notes`, `reviewed_at` |
+| `contact_messages` | `contact-server.ts` | Footer contact form, same review shape plus optional social handles |
+
+Design rules that matter:
+
+- **No bulk seeding.** A file gets a row only after real activity. There is no “0 ratings” row per file, so the table grows with usage, not with dataset size.
+- **Counters increment one column and return the new value**, so the number a student sees is the number everyone sees. A client-side counter is a counter you cannot aggregate or trust.
+- **Ratings are per visitor.** There is no sign-in, so `voter_id` is a random per-browser id in `localStorage` (`voter-id.ts`) — enough to let a student see and change their own rating, and to blunt accidental double submits. It is not an identity guarantee and is not treated as one.
+- **Abuse protection on every public write** (`ratings`, `feedback`, `contact`, `contribute`): a light in-memory per-IP + voter limit (e.g. `10 submissions / 10 minutes` for ratings) plus a validity check that the `file_id` actually exists in the dataset. The limiter resets on deploy and a determined attacker can rotate IPs — it exists to stop naive scripted brigading and junk rows, which is the realistic threat for a school portal.
+- **Editor's Choice** is computed from these rows (`average rating`, minimum count), never from a hand-written list.
+
+### Integrations (one row each)
+
+| Table | Columns (abridged) | Used for |
+| --- | --- | --- |
+| `drive_integration` | `service_account_json`, `folder_id`, `oauth_client_id`, `oauth_client_secret`, `oauth_refresh_token` | Crawling Drive, listing a class folder, contributing uploads |
+| `github_integration` | `pat`, `owner`, `repo`, `workflow_file`, `ref` | Dispatching and tracking the dataset workflow |
+| `cloudflare_integration` | `account_id`, `rum_api_token`, `rum_site_tag` | GraphQL analytics + Web Analytics (RUM) |
+
+All three are written from `/admin` and read through a `LIMIT 1` `id = true` row — one integration of each kind per deployment, which keeps the queries trivial and the UI honest.
+
+> After the rename, `github_integration` must point at `Jivaansh-Yadav/lambda`. See [Admin-and-Analytics](Admin-and-Analytics).
+
+### Caches
+
+| Table | Key | Content |
+| --- | --- | --- |
+| `cloudflare_analytics_cache` | range (`24h`, `7d`, `14d`, `30d`) | GraphQL totals + visits by path |
+| `cloudflare_rum_cache` | range + payload kind | RUM visit series, referrers |
+
+Both exist because Cloudflare's analytics APIs routinely take seconds, and the dashboard has to open instantly. A stale cache is preferred over a spinner, and the range is part of the key so switching ranges does not clobber the other three.
+
+## Migrations
+
+There is no migration runner. Every statement that creates a table is written as an idempotent `CREATE TABLE IF NOT EXISTS` inside the module that owns the table, and runs lazily on first use. Adding a column means adding an idempotent `ALTER TABLE … ADD COLUMN IF NOT EXISTS` in the same place.
+
+Consequences to keep in mind:
+
+- The app can boot against an empty database; the first request creates what it needs.
+- Nothing is ever dropped automatically. Clean-up is a manual decision.
+- If you add a table, add it **in the server module that reads it**, not in a central schema file — that is the convention this codebase already follows and it keeps the `null` client handling local.
+
+## Local/dev
+
+Set `DATABASE_URL` to a Neon connection string in `.env` (or the shell) for the dev server to enable counters and admin. Without it:
+
+- catalogues, search, Doxxmarks and sharing work;
+- ratings/views/shares silently no-op;
+- `/admin` reports that the integration is not configured instead of erroring.
+
+Production sets `DATABASE_URL` in the Pages project environment (see [Deployment](Deployment)).

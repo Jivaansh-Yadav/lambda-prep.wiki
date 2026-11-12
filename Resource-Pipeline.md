@@ -1,0 +1,122 @@
+# Resource-Pipeline
+
+Everything under `src/data/resources-*`, `src/data/*/` shards, `src/data/*/manifest.json`, `resource-counts.json` and the `revisionNotes` inside `doxxmarks_resources.json` is **generated**. The pipeline is the only writer; editing a dataset by hand survives exactly one scheduled run.
+
+## Where the content comes from
+
+One Google Drive root, folder id `1Dref01UoCLaP6DrQHRxqY1Nrj-f5illc` (also the target of the `/drive` short link):
+
+```
+Lambda/
+├── ICSE - IX/          ├── CISCE Resources/      (APF, CFQ, PYQP, SQP, Syllabus…)
+│                       └── Community Resources/  (subject folders)
+├── ICSE - X/           same shape
+├── ISC - XI/           same shape
+├── ISC - XII/          same shape
+└── Doxxmarks/<class>/<subject>/<chapter> - InstaRevision.pdf
+```
+
+Folder names are matched case-insensitively: `icse - ix` → `icse-9` via `CLASS_FOLDER_TO_SLUG`. An unrecognised top-level folder is logged and skipped rather than failing the crawl — that is how a new folder can be added to Drive without breaking the weekly run.
+
+## The five stages
+
+| # | Stage | Script | Output |
+| --- | --- | --- | --- |
+| 1 | Crawl | `scripts/drive-crawl/generate-drive-json.js` | `scripts/drive-crawl/output/<class>/{cisce,community}.json`, `output/doxxmarks.json` |
+| 2 | Transform | `scripts/transform-resources.py` | `src/data/resources-{cisce,community}-<class>.json` |
+| 3 | Split | `scripts/split-resources-dataset.py` | `src/data/resources-<source>-<class>/{manifest.json,<subject>.json}` |
+| 4 | Sort | `scripts/sort-manifest-subjects.py` | same manifests, subjects reordered |
+| 5 | Count | `scripts/count-resources.py` | `src/data/resource-counts.json` |
+
+Then a sixth, independent pair of steps re-signs the Doxxmarks PDFs — see [Doxxmarks-and-Signed-Links](Doxxmarks-and-Signed-Links).
+
+### 1. Crawl
+
+- Auth: a Google **service account** at `scripts/drive-crawl/service-account.json` (gitignored; CI writes it from `secrets.SERVICE_ACCOUNT`).
+- Walk: breadth-first per folder, children sorted folders-first then alphabetically so file order is stable between runs. A stable order matters: an unstable crawl produces a diff every week even when nothing changed.
+- Resilience: the Doxxmarks walk uses its own exponential-backoff retries because it descends one very large tree, and a single `429`/`503` from the Drive API used to kill the whole run.
+- Output shape: the raw Drive tree (`id`, `name`, `mimeType`, `type`, `children`) — no transformation, no renaming. This is a build artifact; `scripts/drive-crawl/output/` is gitignored.
+
+### 2. Transform
+
+`transform-resources.py` reads the crawl output and writes the datasets the UI actually loads:
+
+- Classifies each file into a group (APF, CFQ, PYQP, SQP, Syllabus, notes, papers…) from its parent folder path.
+- Normalises display names — the redundant, ugly or duplicated parts of filenames are stripped — and keeps the Drive `id` so links resolve.
+- Preserves the crawl's ordering, so a diff means content really changed.
+- Emits `resources-{cisce,community}-<class>.json` only for classes with crawl output present; a missing class does not wipe the others.
+- Rewrites the community attribution block, including the note that files are hosted by their original contributors and that Lambda renames and organises the index only.
+
+### 3. Split — sharding is a data decision
+
+A catalogue that loads as one JSON blob is fine at 500 entries and painful at 5,000: the payload blocks first render and one typo invalidates every cached copy. `split-resources-dataset.py` converts any dataset whose file size reaches **200 KB** into:
+
+```
+src/data/resources-cisce-isc-12/
+├── manifest.json        # subject → shard file, counts, Featured order
+├── physics.json
+├── chemistry.json
+└── …
+```
+
+`manifest.json` keeps the subject → shard map, so at runtime the route fetches only the shard the student opened. Because the split is upstream of the UI, nothing at render time guesses where a subject lives: `resources-data.ts` checks for the manifest and follows it.
+
+The 200 KB threshold is a **proxy for "too big for one blocking import"**, not a hard limit — raise it only after measuring the actual first-load payload on a throttled phone.
+
+### 4. Sort
+
+Subject cards must read **Featured first, then A–Z** — the same order on the class page, the resources browser and the sitemap. `sort-manifest-subjects.py` is the single place that decides, so three components cannot drift. It rewrites every `manifest.json` in place, which is why it runs after the split.
+
+### 5. Count
+
+`count-resources.py` walks every dataset and writes `resource-counts.json`: per class, per source, totals. The landing page, the class cards and the admin stats all read those numbers instead of counting client-side — otherwise a sharded dataset would report a different total depending on which shard had loaded.
+
+## Running it
+
+Local, all five stages in one command:
+
+```bash
+node scripts/generate-all-resources.js               # full run (needs Drive credentials)
+node scripts/generate-all-resources.js --skip-crawl   # reuse the last crawl output
+```
+
+The orchestrator `spawn`s each stage, streams its output, and **aborts on the first non-zero exit**. Fail-fast is the point: a broken transform after a good crawl must not leave half the classes refreshed. `--skip-crawl` exists so iterating on the transforms is cheap without pretending the data is fresh.
+
+In CI the orchestrator is **not** used. `.github/workflows/update-resources.yml` runs the same scripts as individual steps so each one is visible in the run tracker (see [Admin-and-Analytics](Admin-and-Analytics)).
+
+## The CI workflow
+
+`.github/workflows/update-resources.yml`
+
+- **Schedule:** `0 3 * * 1` — Mondays 03:00 UTC. Also `workflow_dispatch`, which is what the admin panel's “Update resource datasets” button calls.
+- **Permissions:** `contents: write` (the job commits), nothing else.
+- **Concurrency:** group `update-resource-datasets`, `cancel-in-progress: false` — two crawls racing the same generated files would conflict and the second push would be rejected after a full run.
+- **Timeout:** `30` minutes. A hung Drive crawl used to be able to burn GitHub's 6-hour default.
+- **Step naming:** every step begins with a `[Category]` tag (`[Setup]`, `[Crawl]`, `[Datasets]`, `[InstaRevision]`, `[Commit]`). The admin tracker groups by that tag — **keep the tag when adding or renaming a step**, or it lands in “Other”.
+- **Commit step:** deletes the service-account file first, writes a `git diff --stat -- src/data` summary into the job summary, then commits only if something changed:
+
+```bash
+git add src/data
+if git diff --cached --quiet; then echo "No dataset changes — nothing to commit."
+else git commit -m "chore: regenerate resource datasets [skip ci]" && git push; fi
+```
+
+`[skip ci]` stops the dataset commit from triggering a second workflow run.
+
+## Failure modes and what they mean
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| Crawl step 403 on every folder | Service account lost access to the Drive root | Share the root with the service-account email again |
+| `Missing scripts/drive-crawl/service-account.json` | Secret not set, or renamed | Re-add `SERVICE_ACCOUNT` in repo secrets |
+| Transform succeeds, one class missing | No crawl output for that class (folder renamed or skipped) | Check the “Unrecognized top-level folder” line in the crawl log |
+| Datasets shrink unexpectedly | Drive folder reorganised | Inspect the `[Commit] Summarize dataset diff` block in the run summary before pushing; `git revert` the chore commit if it is wrong |
+| Run hits the 30-minute timeout | Drive API throttling | Re-run; if it repeats, split the root into smaller class folders |
+| Second dispatch says “already running” | Concurrency group is working as intended | Wait for the current run |
+
+## Adding a new resource type
+
+1. Create the folder in Drive under the class's CISCE or Community tree.
+2. Add the folder name to the group map in `transform-resources.py`.
+3. Run `node scripts/generate-all-resources.js --skip-crawl` after one crawl, check the dataset diff.
+4. If the type needs its own colour or card treatment, extend the category map in `src/lib/resources-data.ts` — never hardcode a category name in a component.
