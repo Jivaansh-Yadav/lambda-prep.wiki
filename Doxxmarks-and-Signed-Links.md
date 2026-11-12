@@ -91,4 +91,38 @@ Adding a fourth embed origin means editing **both** `CONTENT_SECURITY_POLICY` in
 
 `discover-insta-revision-sources.mjs` is the manual step that rebuilds `insta-revision-sources.json` when the Doxxmarks folder tree changes (new class, renamed subject, new chapter PDFs). It walks the Drive tree, resolves each chapter's PDF folder path, and writes the committed source list. Run it by hand, review the diff, commit — it is deliberately *not* in the weekly workflow, because a rename in Drive would otherwise silently rewrite the curriculum mapping.
 
-`README-insta-revision.md` in `scripts/drive-crawl/` documents the three steps and the historical reason the links moved off Drive-served PDFs.
+Only the *discovery* step needs a login. `generate-insta-revision-links.mjs` and `apply-insta-revision-links.mjs` run on the upload-service `Basic` credential that is baked into the signing script, which is why the weekly Action can re-sign every PDF without a human in the loop.
+
+### Getting `EXTRAMARKS_TOKEN`
+
+The discovery script authenticates as a teacher, so it needs a short-lived JWT (~60 min) that cannot be minted server-side:
+
+1. Log into the Extramarks teacher app in a browser.
+2. In the devtools console: `JSON.parse(localStorage.extramarks_user).access_token`.
+3. Run `EXTRAMARKS_TOKEN=... node discover-insta-revision-sources.mjs` from `scripts/drive-crawl/`.
+
+The token is never committed and never enters Actions — re-run discovery only when the folder tree itself changed.
+
+## The intermediate manifest
+
+`generate-insta-revision-links.mjs` writes `scripts/drive-crawl/output/insta-revision-links.json`, which is **gitignored** — stale links in the repo are the failure mode described above, so the only committed signed URLs are the ones `apply-insta-revision-links.mjs` just wrote into `doxxmarks_resources.json`.
+
+```json
+{
+  "generatedAt": "…",
+  "expiresAt": "… (generatedAt + 7 days)",
+  "classes": {
+    "ICSE - X": {
+      "Physics": {
+        "Force": [{ "name": "Force", "link": "https://storage.googleapis.com/…&X-Goog-Expires=604800…" }]
+      }
+    }
+  }
+}
+```
+
+Keys are Drive folder labels (`ICSE - X`, `ISC - XI`), which the apply step maps onto `(board, roman)` — that mapping is the reason the two files can drift apart without either one looking wrong.
+
+## When a week is missed
+
+If the weekly run skips more than 7 days, the notes return `403` rather than disappearing: `.pdf` links that were fresh yesterday are signed with yesterday's key. Re-running `generate-insta-revision-links.mjs` (no token) and `apply-insta-revision-links.mjs` fixes it immediately; triggering `update-resources.yml` does both. Diagnosing a *persistent* `403` after a fresh re-sign is covered in the [Operations-Runbook](Operations-Runbook) — at that point the Drive-side PDF has usually moved, which is a discovery problem, not an expiry problem.
