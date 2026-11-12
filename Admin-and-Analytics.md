@@ -43,7 +43,8 @@ Two different sources, both cached in Postgres because neither API is fast enoug
 | Cloudflare **Web Analytics (RUM)** | `cloudflare_rum_cache` | real-user visits, referrers, a fuller traffic chart |
 
 - Cache keys include the **range** (`24h`, `7d`, `14d`, `30d`), so switching ranges does not overwrite the other three.
-- Credentials live in `cloudflare_integration` (account id, RUM API token, RUM site tag) — set once through the admin UI, not in env vars.
+- Credentials live in `cloudflare_integration` (Cloudflare account id + a RUM API token with `Account → Analytics → Read`) — seeded once by hand in Neon, not in env vars.
+- The **site tag** is not a secret: it ships in every page's HTML as the beacon token. It lives in code (`RUM_SITE_TAG` in `src/lib/lambda-prep.ts`) and is imported by both the beacon in `__root.tsx` and the GraphQL filters in `admin-server.ts`, so the two can never disagree. Moving domains or re-creating the Web Analytics site is one constant, one deploy.
 - When nothing is configured, the panel says so and prints the exact steps to fix it, instead of showing zeroes that look like an outage.
 - The RUM beacon itself is served from `static.cloudflareinsights.com`; the CSP has to allow both the script and the beacon `connect-src`, otherwise the numbers stay at zero forever (this has happened — see the runbook).
 

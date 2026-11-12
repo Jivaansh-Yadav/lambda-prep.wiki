@@ -36,9 +36,11 @@ Design rules that matter:
 | --- | --- | --- |
 | `drive_integration` | `service_account_json`, `folder_id`, `oauth_client_id`, `oauth_client_secret`, `oauth_refresh_token` | Crawling Drive, listing a class folder, contributing uploads |
 | `github_integration` | `pat`, `owner`, `repo`, `workflow_file`, `ref` | Dispatching and tracking the dataset workflow |
-| `cloudflare_integration` | `account_id`, `rum_api_token`, `rum_site_tag` | GraphQL analytics + Web Analytics (RUM) |
+| `cloudflare_integration` | `account_id`, `rum_api_token` | Cloudflare GraphQL analytics + Web Analytics (RUM) |
 
-All three are written from `/admin` and read through a `LIMIT 1` `id = true` row — one integration of each kind per deployment, which keeps the queries trivial and the UI honest.
+All three are **seeded by hand** in the Neon SQL editor (the admin panel only prints instructions, it has no write path) and read through a `LIMIT 1` `id = true` row — one integration of each kind per deployment, which keeps the queries trivial and the UI honest.
+
+`cloudflare_integration` used to carry a `rum_site_tag` column. It no longer does any work: the beacon site tag is public (it ships in every page's HTML) so it lives in code as `RUM_SITE_TAG` in `src/lib/lambda-prep.ts`, which keeps the injected beacon and the GraphQL filters in sync automatically. The column can stay or be dropped.
 
 > After the rename, `github_integration` must point at `Jivaansh-Yadav/lambda-prep`. See [Admin-and-Analytics](Admin-and-Analytics).
 

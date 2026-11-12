@@ -45,6 +45,30 @@ Then open `/doxxmarks?class=icse-10&subject=Biology&chapter=0&note=0`. If the PD
 1. `/admin` → Deep analytics prints whether the integration is configured.
 2. If configured, check the CSP still allows `static.cloudflareinsights.com` (`script-src`) and `cloudflareinsights.com` (`connect-src`). A blocked beacon means no data forever, and no error anywhere except the browser console.
 3. Check the cache tables are not stuck on a stale range key.
+4. If the site moved domains recently, see below — a beacon token from the old Web Analytics site reports under the old tag.
+
+### “Could not load analytics” after unlocking
+
+The panel now prints the underlying reason. The common ones:
+
+| Message | Cause | Fix |
+| --- | --- | --- |
+| `Passcode rejected` | the passcode changed (or the IP is throttled) between unlocking and the request | unlock again |
+| `Cloudflare's API answered HTTP 401/403 with a non-JSON body` | RUM API token revoked, expired, or missing `Account → Analytics → Read` | mint a new token, update `rum_api_token` |
+| `Could not read the cloudflare_integration row from Neon` | `DATABASE_URL` wrong/missing on this deployment, or Neon unreachable | check the Pages env var, then redeploy (env vars are baked per deployment) |
+| `Web Analytics isn't configured yet` | no `cloudflare_integration` row | seed it (account id + `rum_api_token`) |
+
+### New domain, or a new Web Analytics site
+
+The beacon token is a **Web Analytics site tag** and it is the join key between what the browser reports and what the admin queries: the same value must be in the beacon and in the GraphQL filter. Both come from `RUM_SITE_TAG` in `src/lib/lambda-prep.ts`, so:
+
+1. **Preferred — keep the history:** Cloudflare dashboard → Web Analytics → the existing site → **Manage site** → edit the hostname to the new one → Update. The token does not change, so nothing in the repo does either.
+2. **New site (fresh token):** Web Analytics → Add a site → new hostname → copy the token from **Manage site → Beacon** → replace `RUM_SITE_TAG` → push. Numbers collected under the old tag stay in the old site; the admin panel starts reading the new one on the next deploy.
+3. Clear the per-range caches so the dashboard does not keep serving pre-move numbers for up to five minutes:
+   ```sql
+   DELETE FROM cloudflare_analytics_cache;
+   DELETE FROM cloudflare_rum_cache;
+   ```
 
 ### Workflow panel says “Could not reach the GitHub integration”
 
