@@ -8,6 +8,7 @@
 - The verified passcode lives **in memory** for the session. Navigating to `/admin` with a full page load therefore logs you out; client-side navigation keeps you in. This is intentional — a passcode in `localStorage` would survive a shared machine.
 - Every admin server function re-checks the passcode. The route guard is convenience; the server function is the boundary.
 - `/admin` is `noindex, nofollow` and has its own title. It must never appear in the sitemap.
+- Section pages are reachable by URL before unlocking (`/admin?section=analytics` is what the dashboard cards link to). A data fetch that needs the passcode therefore waits for it instead of firing with an empty string — otherwise the first render would ask the server for analytics with no credentials and the panel would report the rejection as a configuration problem.
 
 ## The dashboard
 
@@ -88,7 +89,7 @@ The PAT only needs Actions read + dispatch on this repository. It is stored in t
 
 ## Other admin surfaces
 
-- **Drive folder attachment** — per class, set which Drive folder feeds it; `drive_integration` stores the service-account JSON plus optional OAuth credentials. Folder ids are validated (`isDriveId`) before being written, and the panel surfaces the resulting root folder URL.
+- **Manage resources** — a live Drive browser rooted at `drive_integration.folder_id` (not the committed JSON), with upload into the current folder, rename, and delete-to-trash. Folder/file ids are validated (`isDriveId`) before any write, and failed uploads report the Drive API's reason. It does not change which folder the weekly crawl starts from.
 - **Resource stats** — totals by class and subject, average rating and rating count per file, read from the same `resource_*` tables the public counters write.
 - **Contributed resources** — the queue from `/contribute`: approve, reject with a note, and the schema records `admin_notes`, `status` and `reviewed_at`.
 - **Contact messages** — footer messages with the same review shape, plus optional Discord/Reddit handles.

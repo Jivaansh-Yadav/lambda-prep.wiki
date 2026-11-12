@@ -54,12 +54,13 @@ Notes that have bitten before:
 | Name | Where | Required | Purpose |
 | --- | --- | --- | --- |
 | `DATABASE_URL` | Pages env (secret) | for counters/admin | Neon Postgres |
+| `ADMIN_PASSCODE` | Pages env (secret) | for `/admin` | The gate's passcode — unset means every admin server function rejects every attempt |
 | `SERVICE_ACCOUNT` | GitHub Actions secret | for the weekly run | Drive service-account JSON, written to `scripts/drive-crawl/service-account.json` |
 | `NODE_VERSION` | Pages env | no | overrides `.nvmrc` when you need a different Node for one build |
 
 The dashboard wizard that creates a Git-connected project only accepts **plaintext** pairs; encrypted values are added afterwards in **Settings → Environment variables** (choose **Encrypt**), and the deployment has to be retried because variables are baked in at deploy time. The REST API does accept secrets at creation — `deployment_configs.production.env_vars: { DATABASE_URL: { type: "secret_text", value: "…" } }` — if the project is ever recreated from a script.
 
-No other secret is read from `process.env`. Drive, GitHub and Cloudflare credentials are rows in the database, set through `/admin` — that is deliberate: rotating them must not require a redeploy.
+No other secret is read from `process.env`. Drive, GitHub and Cloudflare credentials (including the Cloudflare RUM API token) are rows in the database, seeded by hand in the Neon SQL editor and only ever read by `/admin` — deliberate: rotating them is a SQL update, not a redeploy.
 
 **Never** put a credential in a `VITE_*` variable. Those are compiled into the client bundle.
 
@@ -91,7 +92,8 @@ If a custom domain replaces `lambda-prep.pages.dev`:
 1. Pages → Custom domains → add the domain, follow the DNS instructions.
 2. Change `SITE_URL` in `src/lib/lambda-prep.ts`.
 3. `https://lambda-prep.pages.dev` in `public/robots.txt` (the `Sitemap:` line).
-4. Redeploy, then confirm `canonical`, `og:url` and every `<loc>` in `/sitemap.xml` use the new origin.
+4. Web Analytics: **Manage site** → edit that site's hostname to the new domain (the beacon token does not change). A brand-new site instead means changing `RUM_SITE_TAG` in `src/lib/lambda-prep.ts` too — it is the value both the beacon and the admin queries read.
+5. Redeploy, then confirm `canonical`, `og:url` and every `<loc>` in `/sitemap.xml` use the new origin, and that `/admin` → Deep analytics still returns numbers.
 
 Keeping the origin in one exported constant is what makes this a three-line change; do not scatter literals back in.
 

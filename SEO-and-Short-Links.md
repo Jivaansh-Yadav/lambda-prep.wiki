@@ -41,17 +41,20 @@ Special cases:
 
 ## Sitemap
 
-`src/routes/sitemap[.]xml.ts` is a real route, not a static file. It walks:
+`src/routes/sitemap[.]xml.ts` is a real route, not a static file, but its contents are a **hand-maintained table** (`SITEMAP_ENTRIES`) rather than something derived from the datasets:
 
-- the four class pages (from the class metadata),
+- the four class pages,
 - `/resources`, `/resources/cisce`, `/resources/community`,
 - `/doxxmarks`,
-- `/contribute`.
+- `/contribute`,
+- plus the landing page.
 
-Two rules:
+Each entry carries `path`, `priority` and `lastmod`; the `<loc>` is built at request time from `SITE_URL`. Adding a route means adding a row here — nothing generates it for you.
+
+Two rules for that table:
 
 1. **Only include routes that exist for everyone.** A per-subject URL that 404s for a class without that subject is worse than not listing it.
-2. **Never hardcode the origin.** `url(path)` prefixes `SITE_URL`.
+2. **Never hardcode the origin.** `buildSitemapXml()` builds every `<loc>` as `${SITE_URL}${path}`.
 
 `public/sitemap.xsl` styles the XML when a human opens it, so the sitemap is readable in a browser instead of a wall of markup.
 

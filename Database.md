@@ -49,19 +49,19 @@ All three are **seeded by hand** in the Neon SQL editor (the admin panel only pr
 | Table | Key | Content |
 | --- | --- | --- |
 | `cloudflare_analytics_cache` | range (`24h`, `7d`, `14d`, `30d`) | GraphQL totals + visits by path |
-| `cloudflare_rum_cache` | range + payload kind | RUM visit series, referrers |
+| `cloudflare_rum_cache` | range | RUM visit series, referrers |
 
 Both exist because Cloudflare's analytics APIs routinely take seconds, and the dashboard has to open instantly. A stale cache is preferred over a spinner, and the range is part of the key so switching ranges does not clobber the other three.
 
 ## Migrations
 
-There is no migration runner. Every statement that creates a table is written as an idempotent `CREATE TABLE IF NOT EXISTS` inside the module that owns the table, and runs lazily on first use. Adding a column means adding an idempotent `ALTER TABLE … ADD COLUMN IF NOT EXISTS` in the same place.
+There is no migration runner **and no DDL in the codebase** — no `CREATE TABLE`, no `ALTER TABLE`. Every table above was created by hand in the Neon SQL editor. That is the whole schema process.
 
-Consequences to keep in mind:
+Consequences worth knowing:
 
-- The app can boot against an empty database; the first request creates what it needs.
-- Nothing is ever dropped automatically. Clean-up is a manual decision.
-- If you add a table, add it **in the server module that reads it**, not in a central schema file — that is the convention this codebase already follows and it keeps the `null` client handling local.
+- The app does **not** boot-create its own tables. A fresh database with `DATABASE_URL` set but no tables fails at query time, and the failure surfaces as a server error (the admin panel now prints it) rather than a silent "not configured" — the `sql === null` path only covers a *missing* `DATABASE_URL`.
+- To add a table, write the `CREATE TABLE` in Neon first, then add the reader in the server module that owns it.
+- Nothing is dropped automatically. Clean-up is a manual decision.
 
 ## Local/dev
 

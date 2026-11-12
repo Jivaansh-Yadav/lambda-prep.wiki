@@ -96,7 +96,7 @@ src/
 │   ├── lambda-prep/  # shell, resource/note/doxx players, rating, sharing, grids
 │   └── ui/           # shadcn-style primitives
 ├── lib/
-│   ├── lambda-prep.ts  # SITE_URL, pageHead(), class/subject metadata helpers
+│   ├── lambda-prep.ts  # SITE_URL, RUM_SITE_TAG, pageHead(), class/subject metadata helpers
 │   ├── brand.ts      # logo + hero asset paths
 │   ├── redirects.ts  # /drive and /github destinations
 │   ├── db.ts         # Neon client singleton
