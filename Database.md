@@ -40,7 +40,7 @@ Design rules that matter:
 
 All three are written from `/admin` and read through a `LIMIT 1` `id = true` row — one integration of each kind per deployment, which keeps the queries trivial and the UI honest.
 
-> After the rename, `github_integration` must point at `Jivaansh-Yadav/lambda`. See [Admin-and-Analytics](Admin-and-Analytics).
+> `github_integration` is now edited from `/admin` → Manage resources → GitHub integration, not by hand. It still has to point at `Jivaansh-Yadav/lambda` with `workflow_file = update-resources.yml` and `ref = main`, and the card's **Test** button proves it can reach the repo. See [Admin-and-Analytics](Admin-and-Analytics).
 
 ### Caches
 
