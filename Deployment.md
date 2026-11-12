@@ -62,13 +62,22 @@ No other secret is read from `process.env`. Drive, GitHub and Cloudflare credent
 
 ## Deploy
 
-Push to `main`. Pages builds and deploys automatically; the deployment is live in roughly a minute, and `lambda.pages.dev` is aliased to the newest successful build.
+Push to `main`. `.github/workflows/deploy-pages.yml` builds the Pages target and uploads `dist/` with Wrangler, so the deploy uses exactly the same command a developer runs locally and needs no build configuration in the dashboard. `lambda.pages.dev` is aliased to the newest successful deployment.
 
-Manual deploy, if the git integration is unavailable:
+Two repository secrets drive it (Settings → Secrets and variables → Actions):
+
+| Secret | Value |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | Token with **Account · Cloudflare Pages · Edit** |
+| `CLOUDFLARE_ACCOUNT_ID` | The account that owns the `lambda` project |
+
+The workflow creates the Pages project on first run if it doesn't exist, so a fresh clone can be deployed without touching the dashboard. R2/S3 tokens from the account's *Account API tokens* page cannot be used here — Pages rejects them.
+
+Manual deploy, same output:
 
 ```bash
 bun run build:pages
-npx wrangler pages deploy dist --project-name lambda
+npx wrangler pages deploy dist --project-name lambda --branch main
 ```
 
 `wrangler` needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the environment; never commit them.

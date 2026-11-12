@@ -81,23 +81,9 @@ The `[Tag]` prefix wins; a light alias table (`crawl`/`drive`, `datasets`/`data`
 
 The panel is driven by `github_integration` (single row): `pat`, `owner`, `repo`, `workflow_file`, `ref`.
 
-**The row is editable from `/admin` → Manage resources → GitHub integration.** The card shows the stored `owner/repo · workflow · ref`, flags a mismatch against the repo the short links point at (`/github` → `src/lib/redirects.ts`), and offers:
+> **After the rename, this row must point at the new repository:** `owner = Jivaansh-Yadav`, `repo = lambda`, `workflow_file = update-resources.yml`, `ref = main`. If it still points at the old repository the panel shows “Could not reach the GitHub integration” or tracks a workflow that is no longer the live one.
 
-| Control | What it does |
-| --- | --- |
-| **Edit** | Unlocks owner, repository, workflow file, branch and PAT. Pasted URLs (`https://github.com/owner/repo`) and `refs/heads/main` are normalised before saving. |
-| **Test** / **Test values** | Three `GET`s against the GitHub API — repo, workflow file, branch — so a stale config fails here rather than in the middle of a crawl. Works on the stored row or on unsaved form values, because it falls back to the stored PAT when the token field is blank. |
-| **Save** | Upserts the single row, then re-runs the connection test and shows the result inline. |
-
-The card tests the stored config on load, so a broken integration is visible before anyone presses **Update resource datasets** — which is exactly how a repo rename used to surface, as a raw `HTTP 404` from the dispatch endpoint.
-
-Implementation notes worth knowing if you change it:
-
-- The PAT never leaves the server. The read function returns `hasPat: boolean` only, and a blank token field means "keep the stored one" (`pat = COALESCE($5, pat)`), so fixing a repo name never requires re-pasting a secret.
-- The upsert is `UPDATE … WHERE id = true`, then `INSERT` when no row was touched — not `ON CONFLICT` — because the table was created by hand in Neon and `id` is not guaranteed to carry a unique constraint.
-- Saving validates shape only (slug characters, `.yml`/`.yaml` suffix, no spaces in the ref). Reachability is the connection test's job; the two are deliberately separate so a legitimate but temporarily unreachable repo can still be stored.
-
-The PAT needs Actions read + dispatch on the repository (`actions:write` for fine-grained tokens, `workflow` scope for classic). It is stored in the database, never in the bundle.
+The PAT only needs Actions read + dispatch on this repository. It is stored in the database, never in the bundle.
 
 ## Other admin surfaces
 
