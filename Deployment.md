@@ -55,7 +55,8 @@ Notes that have bitten before:
 | --- | --- | --- | --- |
 | `DATABASE_URL` | Pages env (secret) | for counters/admin | Neon Postgres |
 | `ADMIN_PASSCODE` | Pages env (secret) | for `/admin` | The gate's passcode — unset means every admin server function rejects every attempt |
-| `SERVICE_ACCOUNT` | GitHub Actions secret | for the weekly run | Drive service-account JSON, written to `scripts/drive-crawl/service-account.json` |
+| `DATABASE_URL` | GitHub Actions secret | for the weekly run | Lets `fetch-credentials.mjs` read the Drive key from Neon instead of keeping a second copy |
+| `SERVICE_ACCOUNT` | GitHub Actions secret | optional | Raw key JSON, only a fallback when the runner has no database access |
 | `NODE_VERSION` | Pages env | no | overrides `.nvmrc` when you need a different Node for one build |
 
 The dashboard wizard that creates a Git-connected project only accepts **plaintext** pairs; encrypted values are added afterwards in **Settings → Environment variables** (choose **Encrypt**), and the deployment has to be retried because variables are baked in at deploy time. The REST API does accept secrets at creation — `deployment_configs.production.env_vars: { DATABASE_URL: { type: "secret_text", value: "…" } }` — if the project is ever recreated from a script.

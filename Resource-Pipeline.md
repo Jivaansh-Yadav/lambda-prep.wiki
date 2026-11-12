@@ -32,7 +32,7 @@ Then a sixth, independent pair of steps re-signs the Doxxmarks PDFs — see [Dox
 
 ### 1. Crawl
 
-- Auth: a Google **service account** at `scripts/drive-crawl/service-account.json` (gitignored; CI writes it from `secrets.SERVICE_ACCOUNT`).
+- Auth: a Google **service account**, written to `scripts/drive-crawl/service-account.json` (gitignored) by `fetch-credentials.mjs`, which reads the key from Neon's `drive_integration.service_account_json` over the database's HTTP `/sql` endpoint — the same row the running app uses, so a rotated key cannot leave the crawl on a stale copy. `SERVICE_ACCOUNT` (raw key JSON) is only a fallback for a runner without database access.
 - Walk: breadth-first per folder, children sorted folders-first then alphabetically so file order is stable between runs. A stable order matters: an unstable crawl produces a diff every week even when nothing changed.
 - Resilience: the Doxxmarks walk uses its own exponential-backoff retries because it descends one very large tree, and a single `429`/`503` from the Drive API used to kill the whole run.
 - Output shape: the raw Drive tree (`id`, `name`, `mimeType`, `type`, `children`) — no transformation, no renaming. This is a build artifact; `scripts/drive-crawl/output/` is gitignored.
@@ -107,7 +107,7 @@ In CI the orchestrator is **not** used. `.github/workflows/update-resources.yml`
 - **Concurrency:** group `update-resource-datasets`, `cancel-in-progress: false` — two crawls racing the same generated files would conflict and the second push would be rejected after a full run.
 - **Timeout:** `30` minutes. A hung Drive crawl used to be able to burn GitHub's 6-hour default.
 - **Step naming:** every step begins with a `[Category]` tag (`[Setup]`, `[Crawl]`, `[Datasets]`, `[InstaRevision]`, `[Commit]`). The admin tracker groups by that tag — **keep the tag when adding or renaming a step**, or it lands in “Other”.
-- **Credentials:** the `[Setup]` step writes `secrets.SERVICE_ACCOUNT` to `scripts/drive-crawl/service-account.json` and validates it is JSON with a `client_email` and `private_key` before crawling, because googleapis falls back to anonymous Application Default Credentials when that file is empty and reports it as a Drive permission error. `generate-drive-json.js` repeats the same check for local runs.
+- **Credentials:** the `[Setup]` step runs `scripts/drive-crawl/fetch-credentials.mjs`, which pulls the key from Neon using the `DATABASE_URL` secret (falling back to `SERVICE_ACCOUNT`), validates it has a `client_email` and `private_key`, and writes `scripts/drive-crawl/service-account.json` with mode `600`. The validation exists because googleapis falls back to anonymous Application Default Credentials when that file is empty and reports it as a Drive permission error. `generate-drive-json.js` repeats the same check for local runs.
 - **Commit step:** deletes the service-account file first, writes a `git diff --stat -- src/data` summary into the job summary, then commits only if something changed:
 
 ```bash
@@ -122,9 +122,10 @@ else git commit -m "chore: regenerate resource datasets [skip ci]" && git push; 
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `Method doesn't allow unregistered callers` / `Permission denied on the service`, retried 6×, crawl exits 1 | No usable credentials: `SERVICE_ACCOUNT` secret is unset/empty, so googleapis fell back to anonymous Application Default Credentials. The message is about *identity*, not Drive sharing | Re-add the key JSON as the `SERVICE_ACCOUNT` secret; the `[Setup]` step now fails in seconds with `secrets.SERVICE_ACCOUNT is empty` instead of getting this far |
+| `Method doesn't allow unregistered callers` / `Permission denied on the service`, retried 6×, crawl exits 1 | No usable credentials: `service-account.json` was empty, so googleapis fell back to anonymous Application Default Credentials. The message is about *identity*, not Drive sharing | Fixed at the source — `fetch-credentials.mjs` fails in seconds with `No credentials…` or `drive_integration.service_account_json is empty` instead of getting this far |
 | Crawl step 403 on every folder | Service account lost access to the Drive root | Share the root with the service-account email again |
-| `Missing scripts/drive-crawl/service-account.json` | Secret not set, or renamed | Re-add `SERVICE_ACCOUNT` in repo secrets |
+| `❌ No credentials. Set DATABASE_URL…` in `[Setup]` | Neither the `DATABASE_URL` secret nor `SERVICE_ACCOUNT` reached the runner | Add `DATABASE_URL` (preferred) under Settings → Secrets and variables → Actions |
+| `❌ drive_integration has no row` | The key was never seeded in Neon | Seed the row from `/admin` → Drive integration, or SQL |
 | Transform succeeds, one class missing | No crawl output for that class (folder renamed or skipped) | Check the “Unrecognized top-level folder” line in the crawl log |
 | Datasets shrink unexpectedly | Drive folder reorganised | Inspect the `[Commit] Summarize dataset diff` block in the run summary before pushing; `git revert` the chore commit if it is wrong |
 | Run hits the 30-minute timeout | Drive API throttling | Re-run; if it repeats, split the root into smaller class folders |

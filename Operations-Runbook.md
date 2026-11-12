@@ -76,7 +76,7 @@ The `github_integration` row is wrong or the PAT expired. Required: `owner = Jiv
 
 ### Crawl fails with 403
 
-The service account lost access to the Drive root (`1Dref01UoCLaP6DrQHRxqY1Nrj-f5illc`). Re-share the root with the service-account email, then re-run. The account JSON itself is `secrets.SERVICE_ACCOUNT`; if that secret is missing the run fails earlier, at `[Setup] Write Google Drive service-account credentials`.
+The service account lost access to the Drive root (`1Dref01UoCLaP6DrQHRxqY1Nrj-f5illc`). Re-share the root with the service-account email, then re-run. The key itself is the `drive_integration.service_account_json` row in Neon, which `[Setup] Fetch Google Drive credentials` reads through the `DATABASE_URL` secret; if neither reaches the runner, the run fails earlier with `❌ No credentials`.
 
 ### Dataset commit looks wrong (files disappeared)
 
@@ -99,7 +99,8 @@ The old Vercel deployment used a takedown redirect in both `public/_redirects` a
 
 | Secret | Where | Rotation effect |
 | --- | --- | --- |
-| `SERVICE_ACCOUNT` | GitHub Actions secret | None until next run |
+| `drive_integration.service_account_json` (Neon) | DB row | Next run picks it up automatically — no secret to update |
+| `DATABASE_URL` | GitHub Actions secret | None until next run |
 | `DATABASE_URL` | Pages env | Requires a redeploy |
 | GitHub PAT (Actions) | `github_integration` row, via `/admin` | Immediate |
 | Cloudflare RUM token | `cloudflare_integration` row | Immediate, cache may serve stale numbers until it expires |
