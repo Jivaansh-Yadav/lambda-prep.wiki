@@ -1,10 +1,10 @@
-# Lambda — wiki
+# Lambda Prep — wiki
 
-Lambda is a study-resource portal for **ICSE 9, ICSE 10, ISC 11 and ISC 12**. It serves two catalogues per class — **CISCE** (board material) and **Community** (student-contributed) — plus a **Doxxmarks** library of chapter revision notes and video lessons.
+Lambda Prep is a study-resource portal for **ICSE 9, ICSE 10, ISC 11 and ISC 12**. It serves two catalogues per class — **CISCE** (board material) and **Community** (student-contributed) — plus a **Doxxmarks** library of chapter revision notes and video lessons.
 
-- **Live site:** https://lambda.pages.dev
-- **Repository:** https://github.com/Jivaansh-Yadav/lambda
-- **Canonical origin:** `https://lambda.pages.dev` (`SITE_URL` in `src/lib/lambda.ts`)
+- **Live site:** https://lambda-prep.pages.dev
+- **Repository:** https://github.com/Jivaansh-Yadav/lambda-prep
+- **Canonical origin:** `https://lambda-prep.pages.dev` (`SITE_URL` in `src/lib/lambda.ts`)
 
 The repository README is the summary. This wiki is the detailed reference: one page per subsystem, written so the code can be picked up a year from now without re-reading it.
 

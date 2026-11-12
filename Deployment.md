@@ -1,6 +1,6 @@
 # Deployment
 
-Canonical production: **https://lambda.pages.dev**, a Cloudflare Pages project built from `main` of this repository.
+Canonical production: **https://lambda-prep.pages.dev**, a Cloudflare Pages project built from `main` of this repository.
 
 ## Two build shapes
 
@@ -62,7 +62,7 @@ No other secret is read from `process.env`. Drive, GitHub and Cloudflare credent
 
 ## Deploy
 
-Push to `main`. Pages builds and deploys automatically; the deployment is live in roughly a minute, and `lambda.pages.dev` is aliased to the newest successful build.
+Push to `main`. Pages builds and deploys automatically; the deployment is live in roughly a minute, and `lambda-prep.pages.dev` is aliased to the newest successful build.
 
 Manual deploy, if the git integration is unavailable:
 
@@ -83,18 +83,18 @@ Because datasets are committed by the pipeline, a bad dataset ships as a normal 
 
 ## Custom domain
 
-If a custom domain replaces `lambda.pages.dev`:
+If a custom domain replaces `lambda-prep.pages.dev`:
 
 1. Pages → Custom domains → add the domain, follow the DNS instructions.
 2. Change `SITE_URL` in `src/lib/lambda.ts`.
-3. `https://lambda.pages.dev` in `public/robots.txt` (the `Sitemap:` line).
+3. `https://lambda-prep.pages.dev` in `public/robots.txt` (the `Sitemap:` line).
 4. Redeploy, then confirm `canonical`, `og:url` and every `<loc>` in `/sitemap.xml` use the new origin.
 
 Keeping the origin in one exported constant is what makes this a three-line change; do not scatter literals back in.
 
 ## The old host
 
-`https://project-3354c0eb.eazo.dev` (Vercel, project `prj_MuurzSuGrQ9otvBWWoBwaFxmjSXF`) was the previous production. Once `lambda.pages.dev` is the canonical origin it should be retired or redirected; leaving two live origins with one canonical tag is how duplicate content and stale links accumulate.
+`https://project-3354c0eb.eazo.dev` (Vercel, project `prj_MuurzSuGrQ9otvBWWoBwaFxmjSXF`) was the previous production. Once `lambda-prep.pages.dev` is the canonical origin it should be retired or redirected; leaving two live origins with one canonical tag is how duplicate content and stale links accumulate.
 
 To deploy this codebase to a non-Cloudflare host, override the preset instead of forking the config:
 
@@ -105,11 +105,11 @@ nitro: { preset: "vercel" } // or "node-server", "netlify", …
 ## Verifying a deploy
 
 ```bash
-curl -sI https://lambda.pages.dev/            | head -3   # 200, content-security-policy present
-curl -s  https://lambda.pages.dev/ | grep -o '<link rel="canonical"[^>]*>'
-curl -sI https://lambda.pages.dev/drive       | grep -i location,http
-curl -sI https://lambda.pages.dev/github      | grep -i location,http
-curl -s  https://lambda.pages.dev/sitemap.xml | head -5
+curl -sI https://lambda-prep.pages.dev/            | head -3   # 200, content-security-policy present
+curl -s  https://lambda-prep.pages.dev/ | grep -o '<link rel="canonical"[^>]*>'
+curl -sI https://lambda-prep.pages.dev/drive       | grep -i location,http
+curl -sI https://lambda-prep.pages.dev/github      | grep -i location,http
+curl -s  https://lambda-prep.pages.dev/sitemap.xml | head -5
 ```
 
 Then open `/doxxmarks?class=icse-10&subject=Biology&chapter=0&note=0` and confirm the revision-note PDF loads from `storage.googleapis.com` — that single check exercises the dataset, the signed links and the CSP `frame-src` rule at once.

@@ -3,7 +3,7 @@
 ## Local setup
 
 ```bash
-git clone https://github.com/Jivaansh-Yadav/lambda.git
+git clone https://github.com/Jivaansh-Yadav/lambda-prep.git
 cd lambda
 bun install
 bun run dev        # http://localhost:3000

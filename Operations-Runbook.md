@@ -13,11 +13,11 @@
 ## Health check (2 minutes)
 
 ```bash
-curl -sI https://lambda.pages.dev/ | head -3                         # 200
-curl -s  https://lambda.pages.dev/ | grep -c 'rel="canonical"'       # 1
-curl -sI https://lambda.pages.dev/drive  | grep -i location         # Drive folder
-curl -sI https://lambda.pages.dev/github | grep -i location         # repository
-curl -s  https://lambda.pages.dev/sitemap.xml | head -5             # absolute URLs
+curl -sI https://lambda-prep.pages.dev/ | head -3                         # 200
+curl -s  https://lambda-prep.pages.dev/ | grep -c 'rel="canonical"'       # 1
+curl -sI https://lambda-prep.pages.dev/drive  | grep -i location         # Drive folder
+curl -sI https://lambda-prep.pages.dev/github | grep -i location         # repository
+curl -s  https://lambda-prep.pages.dev/sitemap.xml | head -5             # absolute URLs
 ```
 
 Then open `/doxxmarks?class=icse-10&subject=Biology&chapter=0&note=0`. If the PDF loads, the dataset, the signature and the CSP are all healthy.

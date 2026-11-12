@@ -7,7 +7,7 @@ Everything under `src/data/resources-*`, `src/data/*/` shards, `src/data/*/manif
 One Google Drive root, folder id `1Dref01UoCLaP6DrQHRxqY1Nrj-f5illc` (also the target of the `/drive` short link):
 
 ```
-Lambda/
+Lambda/            (the Drive folder keeps its original name)
 ├── ICSE - IX/          ├── CISCE Resources/      (APF, CFQ, PYQP, SQP, Syllabus…)
 │                       └── Community Resources/  (subject folders)
 ├── ICSE - X/           same shape
@@ -45,7 +45,7 @@ Then a sixth, independent pair of steps re-signs the Doxxmarks PDFs — see [Dox
 - Normalises display names — the redundant, ugly or duplicated parts of filenames are stripped — and keeps the Drive `id` so links resolve.
 - Preserves the crawl's ordering, so a diff means content really changed.
 - Emits `resources-{cisce,community}-<class>.json` only for classes with crawl output present; a missing class does not wipe the others.
-- Rewrites the community attribution block, including the note that files are hosted by their original contributors and that Lambda renames and organises the index only.
+- Rewrites the community attribution block, including the note that files are hosted by their original contributors and that Lambda Prep renames and organises the index only.
 
 ### 3. Split — sharding is a data decision
 

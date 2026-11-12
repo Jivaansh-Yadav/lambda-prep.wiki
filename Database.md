@@ -40,7 +40,7 @@ Design rules that matter:
 
 All three are written from `/admin` and read through a `LIMIT 1` `id = true` row — one integration of each kind per deployment, which keeps the queries trivial and the UI honest.
 
-> After the rename, `github_integration` must point at `Jivaansh-Yadav/lambda`. See [Admin-and-Analytics](Admin-and-Analytics).
+> After the rename, `github_integration` must point at `Jivaansh-Yadav/lambda-prep`. See [Admin-and-Analytics](Admin-and-Analytics).
 
 ### Caches
 

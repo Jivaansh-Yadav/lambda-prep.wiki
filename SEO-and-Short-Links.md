@@ -5,7 +5,7 @@
 `src/lib/lambda.ts`:
 
 ```ts
-export const SITE_URL = 'https://lambda.pages.dev';
+export const SITE_URL = 'https://lambda-prep.pages.dev';
 export const OG_IMAGE = `${SITE_URL}/og/lambda-og.png`;
 ```
 
@@ -14,7 +14,7 @@ Everything SEO-shaped derives from those two values:
 | Surface | Source |
 | --- | --- |
 | `<link rel="canonical">`, `og:url` | `pageHead()` / `__root.tsx`, both from `SITE_URL` |
-| `<title>` | `pageHead()` → `` `${title} | Lambda` `` |
+| `<title>` | `pageHead()` → `` `${title} | Lambda Prep` `` |
 | `og:image`, `twitter:image` | `OG_IMAGE` |
 | `/sitemap.xml` `<loc>` entries | `SITE_URL` + route path |
 | `robots.txt` `Sitemap:` line | static, must be kept in sync by hand |
@@ -35,9 +35,9 @@ A literal origin anywhere else is a bug: it survives a domain change and produce
 
 Special cases:
 
-- **404** sets its own title (`Page not found | Lambda`). A 404 that inherits the landing page's tags is an SEO liability.
+- **404** sets its own title (`Page not found | Lambda Prep`). A 404 that inherits the landing page's tags is an SEO liability.
 - **`/admin`** is `noindex, nofollow` and is not in the sitemap.
-- **Landing page** uses the title `Your school resource hub`, which renders as `Your school resource hub | Lambda` — it does not repeat the brand in the title string.
+- **Landing page** uses the title `Your school resource hub`, which renders as `Your school resource hub | Lambda Prep` — it does not repeat the brand in the title string.
 
 ## Sitemap
 
@@ -68,7 +68,7 @@ Two links, one purpose: send a student or a contributor somewhere useful without
 | Path | Destination | Why 302 |
 | --- | --- | --- |
 | `/drive` | `https://drive.google.com/drive/folders/1Dref01UoCLaP6DrQHRxqY1Nrj-f5illc` | The root Drive folder can be reorganised or re-shared; a permanent redirect would pin a dead id |
-| `/github` | `https://github.com/Jivaansh-Yadav/lambda` | The repository can be renamed or transferred |
+| `/github` | `https://github.com/Jivaansh-Yadav/lambda-prep` | The repository can be renamed or transferred |
 
 Both are `302` on purpose, and both are **implemented twice**:
 

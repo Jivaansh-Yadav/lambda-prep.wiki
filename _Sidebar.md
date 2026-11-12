@@ -1,4 +1,4 @@
-**Lambda**
+**Lambda Prep**
 
 - [Home](Home)
 - [Architecture](Architecture)
