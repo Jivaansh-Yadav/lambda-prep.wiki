@@ -11,7 +11,7 @@ The codebase produces two different Nitro outputs; pick the one that matches the
 | `bun run build` | `cloudflare-module` | `.output/public` + `.output/server/index.mjs` | Workers with static assets, or any preview host |
 | `bun run build:pages` | `cloudflare-pages` | `dist/` (`_worker.js/`, static assets, `_routes.json`, `_headers`, `_redirects`) | Cloudflare **Pages** project |
 
-`build:pages` simply sets `LAMBDA_BUILD_TARGET=pages`, which `vite.config.ts` reads to pass `nitro: { preset: "cloudflare-pages" }` to the config wrapper. Everything else — plugins, aliases, SSR entry — is identical, so there is exactly one application, not two.
+`build:pages` simply sets `LAMBDA_PREP_BUILD_TARGET=pages`, which `vite.config.ts` reads to pass `nitro: { preset: "cloudflare-pages" }` to the config wrapper. Everything else — plugins, aliases, SSR entry — is identical, so there is exactly one application, not two.
 
 The Pages build also emits `dist/_worker.js/wrangler.json`:
 
@@ -36,7 +36,7 @@ The Pages build also emits `dist/_worker.js/wrangler.json`:
 | Output directory | `dist` |
 | Root directory | *(repository root)* |
 | Node version | pinned in the repo by `.nvmrc` (`22`) — this is what the build image reads |
-| Build environment variable | `LAMBDA_BUILD_TARGET = pages` is *not needed* — the script sets it. Set it anyway if you switch the build command to a bare `vite build`. |
+| Build environment variable | `LAMBDA_PREP_BUILD_TARGET = pages` is *not needed* — the script sets it. Set it anyway if you switch the build command to a bare `vite build`. |
 | Compatibility flag | `nodejs_compat` (required: SSR + Neon driver) |
 | Environment variable (secret) | `DATABASE_URL` — Neon connection string, encrypted |
 
@@ -89,7 +89,7 @@ Because datasets are committed by the pipeline, a bad dataset ships as a normal 
 If a custom domain replaces `lambda-prep.pages.dev`:
 
 1. Pages → Custom domains → add the domain, follow the DNS instructions.
-2. Change `SITE_URL` in `src/lib/lambda.ts`.
+2. Change `SITE_URL` in `src/lib/lambda-prep.ts`.
 3. `https://lambda-prep.pages.dev` in `public/robots.txt` (the `Sitemap:` line).
 4. Redeploy, then confirm `canonical`, `og:url` and every `<loc>` in `/sitemap.xml` use the new origin.
 

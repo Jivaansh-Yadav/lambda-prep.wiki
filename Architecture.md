@@ -93,10 +93,10 @@ Server functions (`createServerFn` in `src/lib/*-server.ts`) handle everything t
 src/
 ├── routes/           # one file per URL (see the table above)
 ├── components/
-│   ├── lambda/       # shell, resource/note/doxx players, rating, sharing, grids
+│   ├── lambda-prep/  # shell, resource/note/doxx players, rating, sharing, grids
 │   └── ui/           # shadcn-style primitives
 ├── lib/
-│   ├── lambda.ts     # SITE_URL, pageHead(), class/subject metadata helpers
+│   ├── lambda-prep.ts  # SITE_URL, pageHead(), class/subject metadata helpers
 │   ├── brand.ts      # logo + hero asset paths
 │   ├── redirects.ts  # /drive and /github destinations
 │   ├── db.ts         # Neon client singleton

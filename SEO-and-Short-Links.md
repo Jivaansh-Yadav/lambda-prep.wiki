@@ -2,11 +2,11 @@
 
 ## One canonical origin
 
-`src/lib/lambda.ts`:
+`src/lib/lambda-prep.ts`:
 
 ```ts
 export const SITE_URL = 'https://lambda-prep.pages.dev';
-export const OG_IMAGE = `${SITE_URL}/og/lambda-og.png`;
+export const OG_IMAGE = `${SITE_URL}/og/lambda-prep-og.png`;
 ```
 
 Everything SEO-shaped derives from those two values:
@@ -59,7 +59,7 @@ Two rules:
 
 ## OG image
 
-`public/og/lambda-og.png` (1200×630) is served from `public/`, so it is not content-hashed; `_headers` gives it `max-age=604800, must-revalidate` so a replacement is picked up without waiting for an immutable cache to expire.
+`public/og/lambda-prep-og.png` (1200×630) is served from `public/`, so it is not content-hashed; `_headers` gives it `max-age=604800, must-revalidate` so a replacement is picked up without waiting for an immutable cache to expire.
 
 ## Short links
 

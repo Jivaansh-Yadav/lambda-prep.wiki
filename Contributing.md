@@ -4,7 +4,7 @@
 
 ```bash
 git clone https://github.com/Jivaansh-Yadav/lambda-prep.git
-cd lambda
+cd lambda-prep
 bun install
 bun run dev        # http://localhost:3000
 bun run test       # vitest, 18 tests / 3 files
@@ -23,7 +23,7 @@ node scripts/generate-all-resources.js --skip-crawl   # rebuild datasets from la
 
 ### Routes
 - One file per URL in `src/routes/`. `routeTree.gen.ts` is generated — never edit it.
-- Every route defines `head` via `pageHead(title, description, path)` from `src/lib/lambda.ts`, so canonical/OG metadata cannot be forgotten.
+- Every route defines `head` via `pageHead(title, description, path)` from `src/lib/lambda-prep.ts`, so canonical/OG metadata cannot be forgotten.
 - Dynamic segments use `$` (`classes.$classId.tsx`), splats use `$` (`$.tsx` → `_splat`). Never `:id` or `*`.
 - Shareable state goes in the URL (see `/doxxmarks` and `/resources`), not in component state.
 
@@ -65,7 +65,7 @@ Current suites:
 | File | Covers |
 | --- | --- |
 | `src/lib/workflow-progress.test.ts` | Step → category mapping, roll-ups, duration maths |
-| `src/test/lambda.test.ts` | Class/subject metadata helpers, stream matching |
+| `src/test/lambda-prep.test.ts` | Class/subject metadata helpers, stream matching |
 | `src/test/app-routing.test.tsx` | Route wiring smoke test |
 
 Expectations:
@@ -90,10 +90,10 @@ Rule: format the files you touch. Do not run a repo-wide `--fix` in a feature PR
 | You want to change… | Start at |
 | --- | --- |
 | Landing page | `src/routes/index.tsx` + `src/styles.css` |
-| Class/resources browsing | `src/routes/resources*.tsx`, `src/components/lambda/virtual-file-grid.tsx` |
-| Doxxmarks player or notes | `src/components/lambda/{doxx-watch,note-pdf-watch}.tsx` |
+| Class/resources browsing | `src/routes/resources*.tsx`, `src/components/lambda-prep/virtual-file-grid.tsx` |
+| Doxxmarks player or notes | `src/components/lambda-prep/{doxx-watch,note-pdf-watch}.tsx` |
 | Admin dashboard | `src/routes/admin.tsx` (sections are components in the same file) |
 | Counters/ratings | `src/lib/{views,ratings,shares}-server.ts` |
 | Pipeline | `scripts/` + `.github/workflows/update-resources.yml` |
 | Headers / redirects | `src/server.ts`, `public/_headers`, `public/_redirects` |
-| Metadata | `src/lib/lambda.ts` (`SITE_URL`, `pageHead`) |
+| Metadata | `src/lib/lambda-prep.ts` (`SITE_URL`, `pageHead`) |

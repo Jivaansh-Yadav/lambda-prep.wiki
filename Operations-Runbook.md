@@ -48,7 +48,7 @@ Then open `/doxxmarks?class=icse-10&subject=Biology&chapter=0&note=0`. If the PD
 
 ### Workflow panel says “Could not reach the GitHub integration”
 
-The `github_integration` row is wrong or the PAT expired. Required: `owner = Jivaansh-Yadav`, `repo = lambda`, `workflow_file = update-resources.yml`, `ref = main`. The PAT needs Actions read + write (dispatch) on that repository. **This row still pointing at `lambda-prep-test` is the expected breakage after the rename.**
+The `github_integration` row is wrong or the PAT expired. Required: `owner = Jivaansh-Yadav`, `repo = lambda-prep`, `workflow_file = update-resources.yml`, `ref = main`. The PAT needs Actions read + write (dispatch) on that repository. **This row still pointing at `lambda-prep-test` is the expected breakage after the rename.**
 
 ### Crawl fails with 403
 

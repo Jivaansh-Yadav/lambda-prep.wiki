@@ -81,7 +81,7 @@ The `[Tag]` prefix wins; a light alias table (`crawl`/`drive`, `datasets`/`data`
 
 The panel is driven by `github_integration` (single row): `pat`, `owner`, `repo`, `workflow_file`, `ref`.
 
-> **After the rename, this row must point at the new repository:** `owner = Jivaansh-Yadav`, `repo = lambda`, `workflow_file = update-resources.yml`, `ref = main`. If it still points at the old repository the panel shows “Could not reach the GitHub integration” or tracks a workflow that is no longer the live one.
+> **After the rename, this row must point at the new repository:** `owner = Jivaansh-Yadav`, `repo = lambda-prep`, `workflow_file = update-resources.yml`, `ref = main`. If it still points at the old repository the panel shows “Could not reach the GitHub integration” or tracks a workflow that is no longer the live one.
 
 The PAT only needs Actions read + dispatch on this repository. It is stored in the database, never in the bundle.
 
