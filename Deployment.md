@@ -34,14 +34,14 @@ The Pages build also emits `dist/_worker.js/wrangler.json`:
 | Build command | `npm install && npm run build:pages` |
 | Output directory | `dist` |
 | Root directory | *(repository root)* |
-| Environment variable | `NODE_VERSION = 22` |
+| Node version | pinned in the repo by `.nvmrc` (`22`) — this is what the build image reads |
 | Build environment variable | `LAMBDA_BUILD_TARGET = pages` is *not needed* — the script sets it. Set it anyway if you switch the build command to a bare `vite build`. |
 | Compatibility flag | `nodejs_compat` (required: SSR + Neon driver) |
 | Environment variable (secret) | `DATABASE_URL` — Neon connection string, encrypted |
 
 Notes that have bitten before:
 
-- **Node 22, not the image default.** Vite 8 refuses to run on the older default image Node.
+- **Node ≥ 22.12.** Vite 8 declares `^20.19.0 || >=22.12.0`; `.nvmrc` pins `22` so the build never depends on whatever the image happens to default to.
 - **`nodejs_compat` is not optional.** Without it the worker fails at import time with a node-builtin error and Pages shows a 500 on every route with no useful log line.
 - **Output directory is `dist`, not `.output`.** The Pages preset writes to `dist`; pointing the project at `.output` produces a “no `_worker.js`” error.
 - **`public/_headers` and `public/_redirects` are copied into `dist` by Nitro**, then Pages applies them at the edge. Nitro also appends a fallback rule to `_headers` for unmatched routes.
@@ -54,7 +54,7 @@ Notes that have bitten before:
 | --- | --- | --- | --- |
 | `DATABASE_URL` | Pages env (secret) | for counters/admin | Neon Postgres |
 | `SERVICE_ACCOUNT` | GitHub Actions secret | for the weekly run | Drive service-account JSON, written to `scripts/drive-crawl/service-account.json` |
-| `NODE_VERSION` | Pages env | yes | `22` |
+| `NODE_VERSION` | Pages env | no | overrides `.nvmrc` when you need a different Node for one build |
 
 No other secret is read from `process.env`. Drive, GitHub and Cloudflare credentials are rows in the database, set through `/admin` — that is deliberate: rotating them must not require a redeploy.
 
