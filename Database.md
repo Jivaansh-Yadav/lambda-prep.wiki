@@ -19,7 +19,7 @@ That single `null` check is the whole degraded mode: **the catalogue renders, th
 | `resource_views` | `views-server.ts` | Increment per file open |
 | `resource_daily_views` | `views-server.ts` | The same opens, bucketed per `(file_id, day)` — what the Trending strip reads |
 | `resource_shares` | `shares-server.ts` | Increment per share action / copied link |
-| `resource_feedback` | `feedback-server.ts` | “Was this useful?” style notes attached to a file |
+| `resource_comments` | `comments-server.ts` | Public comments on a file — read by every visitor under the star rating, and by the admin Comments table |
 | `resource_contributions` | `contribute-server.ts` | Student-submitted resources, with `status` and `reviewed_at` |
 | `contact_messages` | `contact-server.ts` | Footer contact form, same review shape plus optional social handles |
 
@@ -28,7 +28,7 @@ Design rules that matter:
 - **No bulk seeding.** A file gets a row only after real activity. There is no “0 ratings” row per file, so the table grows with usage, not with dataset size.
 - **Counters increment one column and return the new value**, so the number a student sees is the number everyone sees. A client-side counter is a counter you cannot aggregate or trust.
 - **Ratings are per visitor.** There is no sign-in, so `voter_id` is a random per-browser id in `localStorage` (`voter-id.ts`) — enough to let a student see and change their own rating, and to blunt accidental double submits. It is not an identity guarantee and is not treated as one.
-- **Abuse protection on every public write** (`ratings`, `feedback`, `contact`, `contribute`): a light in-memory per-IP + voter limit (e.g. `10 submissions / 10 minutes` for ratings) plus a validity check that the `file_id` actually exists in the dataset. The limiter resets on deploy and a determined attacker can rotate IPs — it exists to stop naive scripted brigading and junk rows, which is the realistic threat for a school portal.
+- **Abuse protection on every public write** (`ratings`, `comments`, `contact`, `contribute`): a light in-memory per-IP + voter limit (e.g. `10 submissions / 10 minutes` for ratings) plus a validity check that the `file_id` actually exists in the dataset. The limiter resets on deploy and a determined attacker can rotate IPs — it exists to stop naive scripted brigading and junk rows, which is the realistic threat for a school portal.
 - **Editor's Choice** is computed from these rows (`average rating`, minimum count), never from a hand-written list.
 
 ### Daily view buckets
@@ -46,10 +46,15 @@ Design rules that matter:
 | Table | Written by | Semantics |
 | --- | --- | --- |
 | `campaign_visits` | `campaign-server.ts` (from `campaign-tracking.ts` in the browser) | One row per session per distinct set of utm tags on the landing URL |
+| `outbound_clicks` | `outbound-server.ts` (from `outbound-tracking.ts`) | One row per session per Doxxmarks entry point, recording where the visitor was sent |
 
 `campaign_visits` exists because neither other analytics source can answer "which link did this visit come from". Reddit, Discord, Slack and Gmail send no `Referer`, and Cloudflare's RUM dataset drops query strings, so `?utm_source=reddit` is invisible there. The browser reads the tags itself, keeps a `sessionStorage` marker so reloads and internal navigation don't add rows, and posts once; the row carries `source` / `medium` / `campaign` / `content` / `term`, the landing path, the referrer hostname when there is one, and the country from Cloudflare's `cf-ipcountry` header. Values are re-normalised on the server (lowercase, `[a-z0-9._~:/+-]`, length-capped) and the write is rate limited per IP like the other public counters.
 
 Because a row is written at most once per session, `COUNT(*)` reads as *sessions that arrived from this link* — not page views, and not unique people (there is no identity to dedupe on).
+
+`outbound_clicks` is the mirror image: it records where this site *sent* someone. Every "Open Doxxmarks" link writes one row before navigating — `destination` (allowlisted to `doxxmarks`), `entry` (`lp` or `class-hub`), `board`, `class_slug`, `subject`, the `path` the click happened on, `country` from `cf-ipcountry`, and `created_at`. As with campaigns there is one row per session per entry point (a `sessionStorage` key), so `COUNT(*)` is *sessions sent to Doxxmarks*, not clicks. The write is fire-and-forget: a failed insert must never delay the navigation, so the server function always resolves and the link still works.
+
+`outbound_clicks` is also what makes the UTMs verifiable from this side. `utm_medium` is derived from the same `entry` value written here, so "class-hub sent 40 sessions" and Doxxmarks' own `utm_medium=class-hub` count should agree within a session or two — a gap wider than that means the link builder and the tracker have drifted.
 
 ### Integrations (one row each)
 
@@ -58,15 +63,14 @@ Because a row is written at most once per session, `COUNT(*)` reads as *sessions
 | `drive_integration` | `service_account_json`, `folder_id`, `oauth_client_id`, `oauth_client_secret`, `oauth_refresh_token` | Crawling Drive, listing a class folder, contributing uploads |
 | `github_integration` | `pat`, `owner`, `repo`, `workflow_file`, `ref` | Dispatching and tracking the dataset workflow |
 | `cloudflare_integration` | `account_id`, `rum_api_token` | Cloudflare GraphQL analytics + Web Analytics (RUM) |
-| `insta_revision_integration` | `username`, `password` | HTTP Basic pair for `upload.extramarks.com/getSignedUrl`. The weekly job uses it to mint 7-day signed URLs for the revision-note PDFs; the endpoint signs whatever path it is sent, so the pair is effectively read access to `gs://em_content_private` |
 
-All four are **seeded by hand** in the Neon SQL editor (the admin panel only prints instructions, it has no write path) and read through a `LIMIT 1` `id = true` row — one integration of each kind per deployment, which keeps the queries trivial and the UI honest.
+All three are **seeded by hand** in the Neon SQL editor (the admin panel only prints instructions, it has no write path) and read through a `LIMIT 1` `id = true` row — one integration of each kind per deployment, which keeps the queries trivial and the UI honest.
 
 `cloudflare_integration` used to carry a `rum_site_tag` column. Nothing reads it: the admin analytics queries filter Cloudflare's RUM dataset by request hostname (from `SITE_URL`) instead of by site tag, precisely because a tag is bound to one hostname and silently returns zero after a domain move. The column can be dropped.
 
 > After the rename, `github_integration` must point at `Jivaansh-Yadav/lambda-prep`. See [Admin-and-Analytics](Admin-and-Analytics).
 
-`insta_revision_integration` has no admin UI — it is seeded by hand, like the others, and is read only by `scripts/drive-crawl/neon-config.mjs`. It exists so the credential is not a literal in the source tree — the script used to carry the `Basic` header inline while this repository was public. The current history does not contain the value (one squashed base commit, no reachable object matches), so the reason to keep it in a row is the future, not the past: it can be replaced without a commit, and only the pipeline can read it. The credential itself is unscoped — see [Operations-Runbook](Operations-Runbook#the-insta-revision-signing-credential). Only the pipeline reads it; nothing in `src/` touches it, so a missing row breaks the weekly job and nothing else.
+`insta_revision_integration` is gone. It held the HTTP Basic pair for `upload.extramarks.com/getSignedUrl`, which existed only to sign revision-note PDFs for the in-app Doxxmarks player. Both the player and the crawl that used the pair were removed, so the row was dropped with nothing left to read it — see [Operations-Runbook](Operations-Runbook) for what to do if a copy of the pair survives outside git.
 
 ### Caches
 
@@ -89,7 +93,7 @@ Consequences worth knowing:
   - `analytics_history` — an orphan from the pre-Cloudflare analytics design (two rows ever inserted, then deleted, and no reference in `src/`, `scripts/` or the wiki once `cloudflare_analytics_cache` / `cloudflare_rum_cache` took over). Removing it removed the last reason to believe the site keeps its own pageview history.
   - `admin_notes` on `contact_messages` and `resource_contributions` — write-only schema. The server functions accepted the field, no call site ever sent a value, and every status change therefore wrote `NULL` over anything set by hand. Dropping it is cheaper than teaching the panel to edit a column nothing reads. Review state is `status` + `reviewed_at`.
 
-The newest table, `campaign_visits`, was created with:
+The two newest tables, `campaign_visits` and `outbound_clicks`, were created with:
 
 ```sql
 CREATE TABLE campaign_visits (
@@ -106,13 +110,27 @@ CREATE TABLE campaign_visits (
 );
 CREATE INDEX campaign_visits_created_at_idx ON campaign_visits (created_at DESC);
 CREATE INDEX campaign_visits_source_idx ON campaign_visits (source, created_at DESC);
+
+CREATE TABLE outbound_clicks (
+  id BIGSERIAL PRIMARY KEY,
+  destination TEXT NOT NULL,
+  entry TEXT NOT NULL,
+  board TEXT,
+  class_slug TEXT,
+  subject TEXT,
+  path TEXT,
+  country TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX outbound_clicks_created_at_idx ON outbound_clicks (created_at DESC);
+CREATE INDEX outbound_clicks_destination_idx ON outbound_clicks (destination, entry, created_at DESC);
 ```
 
 ## Local/dev
 
 Set `DATABASE_URL` to a Neon connection string in `.env` (or the shell) for the dev server to enable counters and admin. Without it:
 
-- catalogues, search, Doxxmarks and sharing work;
+- catalogues, search, the Doxxmarks links and sharing work;
 - ratings/views/shares silently no-op;
 - `/admin` reports that the integration is not configured instead of erroring.
 

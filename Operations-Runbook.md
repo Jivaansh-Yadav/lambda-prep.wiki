@@ -4,11 +4,8 @@
 
 | Cadence | What happens | Who |
 | --- | --- | --- |
-| Every Monday 03:00 UTC | `update-resources.yml` re-crawls Drive, rebuilds datasets, re-signs PDF links, commits, and Pages redeploys | automatic |
-| Every ~7 days | Signed InstaRevision links expire. The weekly run is what keeps them alive — **a skipped week breaks chapter revision notes** | automatic |
-| When Drive content changes | Nothing extra: the next scheduled run picks it up | creator |
-| When the Doxxmarks folder tree changes | `node scripts/drive-crawl/discover-insta-revision-sources.mjs`, review the diff to `src/data/insta-revision-sources.json`, commit | creator, manual |
-| Ad hoc | `/admin` → Manage resources → Update resource datasets | creator |
+| When Drive content changes | `/admin` → Update resource datasets: re-crawls Drive, rebuilds datasets, commits, and Pages redeploys | creator, manual |
+| Weekly, Monday 03:23 UTC | The same workflow on a cron, so a Drive edit ships without anyone pressing the button. No upstream change means no commit, so an idle week is silent | GitHub Actions |
 
 ## Health check (2 minutes)
 
@@ -20,21 +17,18 @@ curl -sI https://lambda-prep.pages.dev/github | grep -i location         # repos
 curl -s  https://lambda-prep.pages.dev/sitemap.xml | head -5             # absolute URLs
 ```
 
-Then open `/doxxmarks?class=icse-10&subject=Biology&chapter=0&note=0`. If the PDF loads, the dataset, the signature and the CSP are all healthy.
+Then open `/classes/isc-11`, click **Open Doxxmarks** and confirm the new tab lands on the ICSE Class XI page with `utm_source=lambda-prep&utm_medium=class-hub` in the address bar. That single check covers the link builder, the class-slug translation and the UTM contract; `/admin` → analytics → **Sent to Doxxmarks** should then show the visit.
 
 ## Failure playbook
 
-### Revision notes return 403 / blank frame
+### A Doxxmarks link lands on the board chooser
 
-1. Open the link's `expiresAt` in `doxxmarks_resources.json` — if it is in the past, the weekly run has not completed.
-2. Re-run the workflow (`[InstaRevision]` steps only matter, but the whole run is cheap).
-3. If it fails, see “Crawl fails” below — the signing step needs the crawl-independent sources file, but the workflow order means a crawl failure stops before it.
-4. If the URL is fresh and still 403s, the Drive-side PDF moved: run `discover-insta-revision-sources.mjs`, review, commit, then re-run.
+Doxxmarks only publishes `icse-*` class slugs. `board=ISC` (or a raw `isc-11`) makes it render "Select your board." instead of a class, so `doxxmarksClassSlug()` maps ISC to ICSE on the way out. If a link regresses, check that the class page passes `current.slug` unchanged and that the builder still translates it.
 
 ### Iframe is blank but the URL works in a new tab
 
 - PDF viewers need `allow-same-origin` in the sandbox attribute; a fully sandboxed frame renders white.
-- Check `frame-src` in **both** `src/server.ts` and `public/_headers`. It must include `storage.googleapis.com` for signed PDFs, `drive.google.com` for Drive PDFs and `mscontent-gcp.extramarks.com` for interactive classes.
+- Check `frame-src` in **both** `src/server.ts` and `public/_headers`. It must include `drive.google.com` and `docs.google.com` for the Drive PDF viewer, and nothing else — the Extramarks and revision-note origins left with the player, so re-adding one is a signal that something was copied back in.
 
 ### Fullscreen button does nothing inside an embedded frame
 
@@ -82,6 +76,15 @@ The panel now prints the underlying reason. The common ones:
 | `Cloudflare's API answered HTTP 401/403 with a non-JSON body` | RUM API token revoked, expired, or missing `Account → Analytics → Read` | mint a new token, update `rum_api_token` |
 | `Could not read the cloudflare_integration row from Neon` | `DATABASE_URL` wrong/missing on this deployment, or Neon unreachable | check the Pages env var, then redeploy (env vars are baked per deployment) |
 | `Web Analytics isn't configured yet` | no `cloudflare_integration` row | seed it (account id + `rum_api_token`) |
+
+### Visits reads 0 while page loads are not
+
+`Visits` is Cloudflare's `sum.visits`: a visit is counted on the page load that brought someone in from **outside** the site, so internal navigation adds page loads without adding visits. Visits therefore sit far below page loads, and the two can legitimately diverge by 5–10×. A flat zero is different — it means the metric, not the traffic, is missing.
+
+1. The panel already guards this: when a window returns page loads but zero visits, `admin-server.ts` re-asks Cloudflare for the loads whose `refererHost` is not the tracked host (`VISIT_FILTER`) and uses those counts. That reproduces `sum.visits` exactly on this site's data.
+2. If it still reads 0, check the freshness line — `Cached · <time>` means the last five minutes' snapshot; press **Refresh** to force a live read and clear the range's cache row.
+3. Check which host the panel is counting: Deep analytics prints "Counting `<host>` only" under the traffic chart. A host Cloudflare does not instrument falls back to the canonical `SITE_URL` host automatically.
+4. If the whole panel is empty, this is the credentials path, not the metric — see the "Could not load analytics" table below.
 
 ### New domain
 
@@ -144,29 +147,18 @@ The old Vercel deployment used a takedown redirect in both `public/_redirects` a
 | Secret | Where | Rotation effect |
 | --- | --- | --- |
 | `drive_integration.service_account_json` (Neon) | DB row | Next run picks it up automatically — no secret to update |
-| `insta_revision_integration` (Neon) | DB row | Next run picks it up — but nobody here can rotate it. Ask Extramarks for a new pair, ideally one scoped to a per-partner prefix; see below |
-| `DATABASE_URL` | GitHub Actions secret | None until next run — both the Drive key and the signed-link credential are read with it |
+| `DATABASE_URL` | GitHub Actions secret | None until next run — the Drive service-account key is read with it |
 | `DATABASE_URL` | Pages env | Requires a redeploy |
 | GitHub PAT (Actions) | `github_integration` row, via `/admin` | Immediate |
 | Cloudflare RUM token | `cloudflare_integration` row | Immediate, cache may serve stale numbers until it expires |
 
-### The InstaRevision signing credential
+### Retired signing credential
 
-`upload.extramarks.com/getSignedUrl` takes the pair as **HTTP Basic** and mints a GCS V4 signed URL for whatever `folderPath` it is handed. Nothing in the credential itself limits which paths those are, so holding it is effectively read access to `gs://em_content_private` for any object whose name you can guess — not just the revision notes we embed. It does not grant bucket *listing* (a signed URL is a single object, and the credentials never authenticate against `storage.googleapis.com` directly), but guessing is the only thing standing between the holder and everything else in that bucket.
+No Extramarks signing credential is used any more. The HTTP Basic pair that lived in `insta_revision_integration` (a `getSignedUrl` oracle) has been dropped along with the code that read it, and the notes it used to sign are no longer served from this app at all.
 
-What we know for certain:
-
-- The pair is valid: a live call returns `200` plus a `storage.googleapis.com` URL, while a deliberately wrong pair returns `401`.
-- It lives only in Neon's `insta_revision_integration` row and is read only by `scripts/drive-crawl/neon-config.mjs`. Nothing in `src/` touches it, and it is not in the client bundle.
-- It is **not** in this repository's history. The script once carried the header as a literal while the repo was public, but the current history starts at one squashed base commit and no reachable object contains the string (`git log --all -S…` and a `git grep` over every reachable tree both come back empty). So git is not the leak vector — copies outside git are the thing to assume: old working trees, local `.env` files, CI logs, screenshots, chat.
-- Treat the value as compromised anyway. "Not in git" makes the exposure smaller, not safe: the credential is unscoped and whoever has it reads the bucket.
-
-Do not probe it. Fetching objects that are not ours — even "just to see how bad it is" — is unauthorised access to a third party's storage, and it is the kind of thing that ends a partnership. The only legitimate calls are the ones the pipeline already makes, for paths listed in `src/data/insta-revision-sources.json`.
-
-The right fix is upstream: tell Extramarks that the pair they issued signs arbitrary `folderPath` values in `gs://em_content_private`, and ask for a credential scoped to a per-partner prefix, shorter expiries, and rotation. Until they do, the exposure is theirs to accept.
+If any copy of that pair still exists outside git — an old working tree, a local `.env`, a CI log, a screenshot, a chat thread — treat it as leaked until Extramarks confirms it was revoked. `DROP TABLE` removes our copy, not theirs.
 
 ## Known follow-ups
 
-- The InstaRevision signing credential is not ours to rotate and is not scoped to us. It is the one upstream dependency whose blast radius we cannot shrink from here — see [the credential note](#the-insta-revision-signing-credential) above.
 - `public/_redirects` and `src/lib/redirects.ts` duplicate the two destinations by nature (one is static). Keep them in sync; they are two lines each.
 - Dataset JSON files are large enough that GitHub diffs are unreadable. Trust the `--stat` summary in the run log, not the file diff.

@@ -21,7 +21,7 @@ Two rows, four cards each, colour-coded by intent.
 | Page loads | Cloudflare Web Analytics page loads for the selected range |
 | Visits | Unique visits for the range |
 | Latest commit | `owner/repo@sha` short message — proves what production is running |
-| Deep analytics | Drill-down: traffic chart, visits by section, RUM detail panel |
+| Deep analytics | Drill-down: traffic chart, page views by section, RUM detail panel |
 
 **Manage (actionable, warm accents)**
 
@@ -40,7 +40,7 @@ Two different sources, both cached in Postgres because neither API is fast enoug
 
 | Source | Table | What it gives |
 | --- | --- | --- |
-| Cloudflare **GraphQL** analytics | `cloudflare_analytics_cache` | page loads, visits, visits by path/section |
+| Cloudflare **GraphQL** analytics | `cloudflare_analytics_cache` | page loads, visits, page views and visits per section |
 | Cloudflare **Web Analytics (RUM)** | `cloudflare_rum_cache` | real-user visits, referrers, a fuller traffic chart |
 
 - **24h is the default window everywhere** (`ADMIN_DEFAULT_RANGE` in `admin-ranges.ts`): the dashboard answers "what is happening now", and a 30-day default made every number read as background noise. The list, labels and window maths live in that one module so the client selector and the server queries cannot drift.
@@ -56,7 +56,10 @@ Two different sources, both cached in Postgres because neither API is fast enoug
 - Chart axes, tooltips, table cells and the "Live / Cached" stamp all run on **one clock, IST**, and the chart says so under the axis. Every label anywhere in the app goes through `src/lib/time-labels.ts` (`SITE_TIMEZONE = 'Asia/Kolkata'`); no component calls `toLocaleDateString` / `toLocaleTimeString` on a timestamp. Before that module, three clocks coexisted: chart buckets were pinned to UTC, table cells used the viewer's zone, and Drive dates used the browser default, so the same view read `2:14 PM` in one row and `12:14` in a chart tick for one admin and something else for another. Day-only values were worse — `2026-11-12` parses as UTC midnight and rendered as the 11th west of Greenwich.
 - **Hourly ticks print minutes**, `5:30 PM` rather than `5 PM`. Cloudflare's buckets start on the UTC hour, and IST is UTC+5:30, so a bucket boundary lands on `:30` IST every time; rounding to the hour would have put a label half a bucket away from the bar it sits under. The chart caption explains the offset instead of hiding it.
 - Absolute moments carry the suffix (`Nov 18, 2026, 2:14 PM IST`), day labels stay `Nov 18`, and any unparseable value renders `—` rather than `Invalid Date`.
-- No beacon script is injected by the app: Cloudflare Pages collects page loads for the project hostname. See the runbook's "New domain" section if a non-Pages host is ever added.
+- The **RUM beacon is injected by the app**, not by Pages: `__root.tsx` renders `beacon.min.js` with the site tag resolved in `cf-beacon.ts` — `VITE_CF_BEACON_TOKEN` when the build environment sets one, the public production tag otherwise, and nothing at all in a development build. Pages only auto-injects for the Pages project's own hostname while real visitors also arrive through the Eazo aliases, so the beacon has to be ours. The default exists because requiring the variable meant a deploy without it shipped **no beacon at all**, and nothing in the panel said so: see "When the numbers disagree" below.
+- **Compare sections by page views, not visits.** Cloudflare's `count` is every page load of a path; `sum { visits }` only counts the load that *started* a session (referrer outside the site). Resource pages are mostly reached by clicking through the site, so the old "visits by section" chart under-reported them by construction — it was a bug in the metric, not in the traffic. The card now charts page views (`count`) and prints visits beside them in a table.
+- The breakdown has **two sections**, defined in `section-breakdown.ts` and used both for the panel and for the RUM query's path allowlist, so they cannot drift: `/resources` (the library) and `/classes` (**Class hubs** — the home page's class cards land there and each hub lists that class's resources, so it is a resource surface even though its path does not start with `/resources`). Leaving the class hubs out is what made the library look smaller than it is.
+- A cached payload written before the `pageViews` field existed is treated as a miss (`isCurrentPayload`), so a deploy never leaves five minutes of empty bars behind.
 
 ### Campaign sources — the third source
 
@@ -70,11 +73,30 @@ Cloudflare cannot say which *link* a visit came from. Reddit, Discord, Slack and
 
 Share links look like `https://lambda-prep.pages.dev/?utm_source=reddit&utm_medium=post&utm_campaign=class10`.
 
+### Doxxmarks exits — what the hand-off sends, and where it went
+
+Lesson videos live on `doxxmarks.pages.dev`, so the panel also answers "how many students did we send there?".
+
+- Every link is built in one module (`src/lib/doxxmarks.ts`), which sets the board, the class slug and — from the subject dialog — the subject, then tags the URL `utm_source=lambda-prep` with `utm_medium` naming the entry point: **`lp`** for site chrome (hero, header nav, quick search, the 404 page) and **`class-hub`** for the class header button and the subject dialog. Doxxmarks' own analytics can therefore split site-wide traffic from class-level traffic.
+- ISC 11/12 are sent as `board=ICSE&class=icse-11|icse-12`, because that is how Doxxmarks publishes those classes; without the translation the link lands on its board chooser.
+- Clicking calls `recordOutboundClick` (`src/lib/outbound-server.ts`), which writes one row to `outbound_clicks` with destination, entry, board, class slug, subject, the path the student clicked from, and `cf-ipcountry`. The browser side (`outbound-tracking.ts`) guards with `sessionStorage`, so a student who clicks the same entry point twice in one session is counted once; the server re-normalises the values and rate limits per IP regardless.
+- The write is fire-and-forget: a failed insert never blocks or delays the navigation to Doxxmarks.
+- The **Sent to Doxxmarks** card groups the table by entry / board / class / subject and prints visitors plus the last click, in IST, for the selected range — with the all-time total underneath, because a quiet range would otherwise read as "nobody uses it".
+
+### When the numbers disagree
+
+The two sources measure different things on purpose, so a mismatch is a signal, not noise — and one mismatch has already happened once.
+
+- **Campaign sessions > Cloudflare page loads** is the diagnostic that matters. A campaign row exists only if the browser ran this app's JavaScript on a landing page, so every recorded arrival is also a page load Cloudflare should have seen. When the panel counted 97 arrivals in 24h while Cloudflare reported 4 page loads (the 4 being the admin's own browsing), the beacon was missing from the deployed HTML: commit `9124593` moved the site tag to `VITE_CF_BEACON_TOKEN`, the Cloudflare Pages build environment had no such variable, and nothing failed loudly. Traffic did not drop — only the measurement did. The Campaign sources card now prints a warning whenever arrivals exceed page loads, and `cf-beacon.ts` keeps a built-in public tag so a missing variable cannot silently disable reporting again.
+- Two honest exceptions before blaming the beacon: arrivals on a hostname the panel does not track (the Eazo aliases) count as sessions but not as loads in a host-filtered view, and an ad-blocked visitor is counted by the app but never reaches Cloudflare. Both are small; a gap of the 97-vs-4 size is the beacon.
+- To check a deployment by hand: `curl -s https://<host>/ | grep -c beacon.min.js` must print `1`. Zero means that build rendered no beacon — check `VITE_CF_BEACON_TOKEN` (it may be set to `off`) and that the build is a production build.
+- The legacy `icse-resources.pages.dev` hub is a **separate Web Analytics site**, so its traffic is deliberately absent from this panel (which reports on `lambda-prep.pages.dev` only) even though it is where many arrivals start.
+
 ## The dataset workflow panel
 
 The part worth reading twice.
 
-`update-resources.yml` runs weekly. GitHub's API exposes **step status while a run is in flight**, but job logs only after it finishes. So the workflow is split into `[Category]`-tagged steps, and `src/lib/workflow-progress.ts` turns that flat step list into a grouped, friendly view.
+`update-resources.yml` runs on demand (the panel’s “Update resource datasets” button) and every Monday on a cron, so the panel is a “run it now” control rather than the only way to refresh. GitHub’s API exposes **step status while a run is in flight**, but job logs only after it finishes. So the workflow is split into `[Category]`-tagged steps, and `src/lib/workflow-progress.ts` turns that flat step list into a grouped, friendly view.
 
 ### Categories
 
@@ -83,16 +105,15 @@ The part worth reading twice.
 | `setup` | Setup | checkout, Node, Python, Drive credentials, crawl deps |
 | `crawl` | Drive crawl | the Drive tree walk |
 | `datasets` | Datasets | transform, split, sort, count |
-| `instarevision` | InstaRevision | re-signing the 7-day PDF links |
 | `commit` | Commit | secret cleanup, diff summary, commit + push |
 | `runner` | Runner | GitHub's own “Set up job” / “Complete job” / `Post …` steps |
 | `other` | Other | any step whose name lost its tag |
 
-The `[Tag]` prefix wins; a light alias table (`crawl`/`drive`, `datasets`/`data`, `instarevision`/`revision`, …) absorbs reasonable renames. An untagged step still shows up, under “Other” — the panel degrades instead of breaking.
+The `[Tag]` prefix wins; a light alias table (`crawl`/`drive`, `datasets`/`data`, …) absorbs reasonable renames. An untagged step still shows up, under “Other” — the panel degrades instead of breaking.
 
 ### What the panel does
 
-1. On mount it attaches to the **newest run**, whether the admin started it or the scheduler did — so a Monday refresh is visible without anyone clicking anything.
+1. On mount it attaches to the **newest run**, whether the admin started it or it came from an earlier session — so a run started on another device is visible without clicking anything.
 2. It polls every **3 seconds** while a run is live, and re-renders once a second locally so elapsed time and step durations tick between polls.
 3. It shows an overall progress bar, elapsed time, and an estimate of time remaining derived from completed categories, then expands into per-category rows with per-step durations and status.
 4. Failure rolls up: any failed step marks its category failed, and a cancelled run does not masquerade as success.
@@ -110,9 +131,9 @@ The PAT only needs **Actions: Read and write** plus **Contents: Read**, scoped t
 
 ## Other admin surfaces
 
-- **Manage resources** — a live Drive browser rooted at `drive_integration.folder_id` (not the committed JSON), with upload into the current folder, rename, and delete-to-trash. Folder/file ids are validated (`isDriveId`) before any write, and failed uploads report the Drive API's reason. It does not change which folder the weekly crawl starts from.
-- **Resource stats** — the same 24h/7d/14d/30d selector, scoping all four tabs (ratings, feedback, views, shares) to "files active in this window". Read from the same `resource_*` tables the public counters write, with two honest limits: the window selects rows from day buckets, so 24h means today so far (IST), and shares only keep a running total plus `last_shared_at`, so the count stays all-time and is labelled as such. A window that has no activity says so instead of falling back to all-time numbers.
-  - **Every list opens on its time column, newest first** — Views → Last viewed, Ratings → Last rated, Feedback → Submitted, Shares → Last shared — so the file someone just touched is the file at the top, with no click.
+- **Manage resources** — a live Drive browser rooted at `drive_integration.folder_id` (not the committed JSON), with upload into the current folder, rename, and delete-to-trash. Folder/file ids are validated (`isDriveId`) before any write, and failed uploads report the Drive API's reason. It does not change which folder the crawl starts from.
+- **Resource stats** — the same 24h/7d/14d/30d selector, scoping all four tabs (ratings, comments, views, shares) to "files active in this window". Read from the same `resource_*` tables the public counters write, with two honest limits: the window selects rows from day buckets, so 24h means today so far (IST), and shares only keep a running total plus `last_shared_at`, so the count stays all-time and is labelled as such. A window that has no activity says so instead of falling back to all-time numbers.
+  - **Every list opens on its time column, newest first** — Views → Last viewed, Ratings → Last rated, Comments → Submitted, Shares → Last shared — so the file someone just touched is the file at the top, with no click.
   - **Every header is a toggle.** File, counts, averages and timestamps sort on first click (descending) and flip to ascending on the second; the active column shows a solid arrow, the rest a faint one, and `aria-sort` carries the state to screen readers. Comparators live in `src/lib/table-sort.ts` so the edge cases are testable rather than buried in JSX: a null sinks to the bottom **in both directions** (a file with no timestamp should never out-rank one touched a minute ago), names compare case-insensitively with numbers in order (`Chapter 2` before `Chapter 10`), and views fall back to a day bucket when a row predates exact timestamps.
   - **The "Last viewed" cell is a real clock time.** `resource_daily_views` stores a `DATE`, so it can only ever say which day; the wall clock comes from `resource_views.last_viewed_at`, read alongside the all-time count. Rows recorded before that column existed fall back to `Nov 18 (day)`.
 - **Contributed resources** — the queue from `/contribute`: approve or reject, and the schema records `status` and `reviewed_at`. There is no free-text note column: one existed (`admin_notes` on both this table and `contact_messages`) but nothing ever wrote it and every status change overwrote it with `NULL`, so it was dropped rather than left as a field an admin could fill by hand and lose.

@@ -1,6 +1,6 @@
 # Resource-Pipeline
 
-Everything under `src/data/resources-*`, `src/data/*/` shards, `src/data/*/manifest.json`, `resource-counts.json` and the `revisionNotes` inside `doxxmarks_resources.json` is **generated**. The pipeline is the only writer; editing a dataset by hand survives exactly one scheduled run.
+Everything under `src/data/resources-*`, `src/data/*/` shards, `src/data/*/manifest.json` and `resource-counts.json` is **generated**. The pipeline is the only writer; editing a dataset by hand survives exactly one scheduled run.
 
 ## Where the content comes from
 
@@ -12,29 +12,29 @@ Lambda/            (the Drive folder keeps its original name)
 │                       └── Community Resources/  (subject folders)
 ├── ICSE - X/           same shape
 ├── ISC - XI/           same shape
-├── ISC - XII/          same shape
-└── Doxxmarks/<class>/<subject>/<chapter> - InstaRevision.pdf
+├── ISC - XI/            same shape
+└── ISC - XII/           same shape
 ```
 
-Folder names are matched case-insensitively: `icse - ix` → `icse-9` via `CLASS_FOLDER_TO_SLUG`. An unrecognised top-level folder is logged and skipped rather than failing the crawl — that is how a new folder can be added to Drive without breaking the weekly run.
+There is no Doxxmarks folder in this tree any more — the lesson catalogue lives on `doxxmarks.pages.dev` (see [Doxxmarks-and-Revision-Notes](Doxxmarks-and-Revision-Notes)).
+
+Folder names are matched case-insensitively: `icse - ix` → `icse-9` via `CLASS_FOLDER_TO_SLUG`. An unrecognised top-level folder is logged and skipped rather than failing the crawl — that is how a new folder can be added to Drive without breaking the run.
 
 ## The five stages
 
 | # | Stage | Script | Output |
 | --- | --- | --- | --- |
-| 1 | Crawl | `scripts/drive-crawl/generate-drive-json.js` | `scripts/drive-crawl/output/<class>/{cisce,community}.json`, `output/doxxmarks.json` |
+| 1 | Crawl | `scripts/drive-crawl/generate-drive-json.js` | `scripts/drive-crawl/output/<class>/{cisce,community}.json` |
 | 2 | Transform | `scripts/transform-resources.py` | `src/data/resources-{cisce,community}-<class>.json` |
 | 3 | Split | `scripts/split-resources-dataset.py` | `src/data/resources-<source>-<class>/{manifest.json,<subject>.json}` |
 | 4 | Sort | `scripts/sort-manifest-subjects.py` | same manifests, subjects reordered |
 | 5 | Count | `scripts/count-resources.py` | `src/data/resource-counts.json` |
 
-Then a sixth, independent pair of steps re-signs the Doxxmarks PDFs — see [Doxxmarks-and-Signed-Links](Doxxmarks-and-Signed-Links).
-
 ### 1. Crawl
 
 - Auth: a Google **service account**, written to `scripts/drive-crawl/service-account.json` (gitignored) by `fetch-credentials.mjs`, which reads the key from Neon's `drive_integration.service_account_json` over the database's HTTP `/sql` endpoint — the same row the running app uses, so a rotated key cannot leave the crawl on a stale copy. `SERVICE_ACCOUNT` (raw key JSON) is only a fallback for a runner without database access.
 - Walk: breadth-first per folder, children sorted folders-first then alphabetically so file order is stable between runs. A stable order matters: an unstable crawl produces a diff every week even when nothing changed.
-- Resilience: the Doxxmarks walk uses its own exponential-backoff retries because it descends one very large tree, and a single `429`/`503` from the Drive API used to kill the whole run.
+- Resilience: every Drive request goes through `withRetry` — 50 ms doubling to a 10 s cap, six attempts — because a single `429`/`503` used to kill the whole run. A folder that still fails rethrows and aborts the crawl, so a partial tree is never published.
 - Output shape: the raw Drive tree (`id`, `name`, `mimeType`, `type`, `children`) — no transformation, no renaming. This is a build artifact; `scripts/drive-crawl/output/` is gitignored.
 
 ### 2. Transform
@@ -102,21 +102,23 @@ In CI the orchestrator is **not** used. `.github/workflows/update-resources.yml`
 
 `.github/workflows/update-resources.yml`
 
-- **Schedule:** `0 3 * * 1` — Mondays 03:00 UTC. Also `workflow_dispatch`, which is what the admin panel's “Update resource datasets” button calls.
+- **Trigger:** `workflow_dispatch` (the admin panel's “Update resource datasets” button) **plus a weekly cron, Monday 03:23 UTC**. Nothing in the datasets expires, so the cron is not a freshness requirement — it just means a Drive edit lands on the site by itself within a week instead of waiting for someone to press the button. The minute is off the hour on purpose: GitHub queues `:00` cron requests behind each other and delays them most at peak times. A run whose crawl output is byte-identical to the committed datasets commits nothing (see the deterministic-counts note below).
 - **Permissions:** `contents: write` (the job commits), nothing else.
 - **Concurrency:** group `update-resource-datasets`, `cancel-in-progress: false` — two crawls racing the same generated files would conflict and the second push would be rejected after a full run.
 - **Timeout:** `30` minutes. A hung Drive crawl used to be able to burn GitHub's 6-hour default.
-- **Step naming:** every step begins with a `[Category]` tag (`[Setup]`, `[Crawl]`, `[Datasets]`, `[InstaRevision]`, `[Commit]`). The admin tracker groups by that tag — **keep the tag when adding or renaming a step**, or it lands in “Other”.
-- **Credentials:** both credentials the run needs live in Neon, so the workflow holds exactly one secret — `DATABASE_URL`. `scripts/drive-crawl/neon-config.mjs` is the only reader: the `[Setup]` step's `fetch-credentials.mjs` pulls `drive_integration.service_account_json`, validates it has a `client_email` and `private_key`, and writes `scripts/drive-crawl/service-account.json` with mode `600`; the `[InstaRevision]` step's `generate-insta-revision-links.mjs` pulls the upload credential from `insta_revision_integration` and builds the `Authorization` header itself. Neither script has a fallback literal — a missing row is a loud failure, not a stale credential. The Drive validation exists because googleapis falls back to anonymous Application Default Credentials when that file is empty and reports it as a Drive permission error. `SERVICE_ACCOUNT` and `INSTA_REVISION_AUTH` remain as env overrides for a local run. See [Database](Database) for the rows.
+- **Step naming:** every step begins with a `[Category]` tag (`[Setup]`, `[Crawl]`, `[Datasets]`, `[Commit]`). The admin tracker groups by that tag — **keep the tag when adding or renaming a step**, or it lands in “Other”.
+- **Credentials:** the only credential the run needs is the Drive service-account key in Neon, so the workflow holds exactly one secret — `DATABASE_URL`. `scripts/drive-crawl/neon-config.mjs` is the only reader: the `[Setup]` step's `fetch-credentials.mjs` pulls `drive_integration.service_account_json`, validates it has a `client_email` and `private_key`, and writes `scripts/drive-crawl/service-account.json` with mode `600`. That is the only secret the workflow holds; there is no Extramarks token, no GCS signing key and no second catalogue to fetch.
 - **Commit step:** deletes the service-account file first, writes a `git diff --stat -- src/data` summary into the job summary, then commits only if something changed:
 
 ```bash
 git add src/data
 if git diff --cached --quiet; then echo "No dataset changes — nothing to commit."
-else git commit -m "chore: regenerate resource datasets [skip ci]" && git push; fi
+else git commit -m "chore: regenerate resource datasets" && git push; fi
 ```
 
-`[skip ci]` stops the dataset commit from triggering a second workflow run.
+No `[skip ci]` in that message, deliberately. Cloudflare Pages treats `[skip ci]` (and `[CI Skip]`, `[CF-Pages-Skip]`) as "don't build this commit", which would leave the freshly regenerated datasets out of production. The guard against a commit loop is structural instead: this workflow has no `push` trigger, so the bot's own commit cannot start it again.
+
+**Deterministic outputs.** Everything the run writes under `src/data` is a pure function of the crawl, with one deliberate exception removed: `scripts/count-resources.py` used to stamp a `generatedAt` timestamp into `resource-counts.json`, which made every run a diff even when Drive had not changed. With a weekly cron that would have meant an empty commit and a pointless Pages rebuild every Monday. The file now carries no timestamp (nothing read it — `git log` is the provenance), so a quiet week genuinely produces no commit.
 
 ## Failure modes and what they mean
 
